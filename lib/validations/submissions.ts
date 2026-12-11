@@ -51,6 +51,48 @@ export const contactPayloadSchema = z.object({
   path: ["email"]
 });
 
+const isoDateStringSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}(T.*)?$/, "Date of birth must be an ISO date string")
+  .max(40)
+  .optional()
+  .nullable();
+
+const httpsResumeLinkSchema = z
+  .string()
+  .trim()
+  .url("Valid HTTPS URL required")
+  .max(1000)
+  .refine((val) => val.toLowerCase().startsWith("https://"), {
+    message: "Resume link must start with https://",
+  })
+  .optional()
+  .nullable();
+
+const submissionConsentSchema = z
+  .object({
+    accepted: z.literal(true),
+    version: z.string().min(1).max(50),
+    acceptedAt: z.string().min(1).max(60),
+    marketingOptIn: z.boolean(),
+    language: z.enum(["en", "ta", "en+ta"]),
+  })
+  .optional()
+  .nullable();
+
+const submissionGuardianSchema = z
+  .object({
+    name: z.string().min(2, "Guardian name is required").max(120),
+    relation: z.string().min(2, "Guardian relation is required").max(60),
+    mobile: z.string().min(5, "Guardian mobile is required").max(30),
+    email: z.string().email("Valid guardian email is required").max(150),
+    consentAccepted: z.literal(true),
+    acceptedAt: z.string().min(1).max(60),
+  })
+  .optional()
+  .nullable();
+
 export const careerPayloadSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(120),
   mobile: z.string().min(5, "Mobile number required"),
@@ -71,6 +113,12 @@ export const careerPayloadSchema = z.object({
     size: z.number().max(5 * 1024 * 1024, "Max file size is 5MB"),
     checksum: z.string().optional().nullable(),
   }).optional().nullable(),
+
+  dob: isoDateStringSchema,
+  isMinor: z.boolean().optional().nullable(),
+  resumeLink: httpsResumeLinkSchema,
+  consent: submissionConsentSchema,
+  guardian: submissionGuardianSchema,
 });
 
 export const clubRegistrationPayloadSchema = z.object({
@@ -84,6 +132,12 @@ export const clubRegistrationPayloadSchema = z.object({
   state: z.string().max(100).optional().nullable(),
   interests: z.union([z.string(), z.array(z.string())]).optional().nullable(),
   message: z.string().max(2000).optional().nullable(),
+
+  dob: isoDateStringSchema,
+  isMinor: z.boolean().optional().nullable(),
+  resumeLink: httpsResumeLinkSchema,
+  consent: submissionConsentSchema,
+  guardian: submissionGuardianSchema,
 });
 
 export const submissionEnvelopeSchema = z.object({

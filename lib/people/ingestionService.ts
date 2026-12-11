@@ -791,20 +791,38 @@ export async function syncWebsiteSubmissions(options: {
           ])
         );
 
+        const updateSet: Record<string, any> = {
+          types: mergedTypes,
+          isMinor: matchedPerson.isMinor || personData.isMinor,
+          "linkedExistingIds.submissionIds": mergedSubmissions,
+          "linkedExistingIds.clientIds": mergedClientIds,
+          "linkedExistingIds.applicationIds": mergedAppIds,
+          updatedAt: now,
+        };
+        if (!matchedPerson.dob && personData.dob) {
+          updateSet.dob = personData.dob;
+        }
+        if (
+          personData.guardian &&
+          (!matchedPerson.guardian ||
+            (!matchedPerson.guardian.consentGiven && personData.guardian.consentGiven))
+        ) {
+          updateSet.guardian = personData.guardian;
+          if (personData.guardian.consentGiven && personData.consentGranted) {
+            updateSet.consentStatus = "GRANTED";
+            updateSet.limitedMode = false;
+          }
+        }
+
         await profilesCol.updateOne(
           { _id: new ObjectId(personId) },
           {
-            $set: {
-              types: mergedTypes,
-              isMinor: matchedPerson.isMinor || personData.isMinor,
-              "linkedExistingIds.submissionIds": mergedSubmissions,
-              "linkedExistingIds.clientIds": mergedClientIds,
-              "linkedExistingIds.applicationIds": mergedAppIds,
-              updatedAt: now,
-            },
+            $set: updateSet,
           }
         );
         matchedPerson.types = mergedTypes;
+        if (updateSet.guardian) matchedPerson.guardian = updateSet.guardian;
+        if (updateSet.dob) matchedPerson.dob = updateSet.dob;
       }
 
       let createdChildId: string | null = null;

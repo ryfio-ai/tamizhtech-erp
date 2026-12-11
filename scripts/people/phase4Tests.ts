@@ -8,6 +8,7 @@ import {
   TRC_STATUSES,
   TRC_CATEGORIES,
 } from "../../lib/people/clubService";
+import { extractMappedSubmissionData } from "../../lib/people/ingestionService";
 
 function walkRoutes(dir: string): string[] {
   const results: string[] = [];
@@ -195,6 +196,101 @@ async function runTests() {
   );
   assert(clubUiSrc.includes("disabled={!m.approvalAllowed"));
   console.log("[PASS] Club UI enforces minor guardian approval disable state");
+
+  // 7. End-to-end exact website minor payload check (e.g. TTRC-CLUB-2026-0010 shape)
+  // Website sends guardian.mobile + guardian.consentAccepted; ingestion maps to guardian.phone + guardian.consentGiven
+  const club0010Submission = {
+    id: "sub_0010",
+    submissionNo: "TTRC-CLUB-2026-0010",
+    type: "CLUB_REGISTRATION",
+    name: "Aarav S",
+    mobile: "9876543210",
+    mobileNormalized: "+919876543210",
+    email: "aarav.minor@example.com",
+    city: "Coimbatore",
+    payloadHash: "hash_0010",
+    payload: {
+      name: "Aarav S",
+      mobile: "9876543210",
+      email: "aarav.minor@example.com",
+      city: "Coimbatore",
+      applicantStatus: "school",
+      institution: "Bharathi Matric School",
+      year: "8th Standard",
+      isMinor: true,
+      dob: "2012-08-14",
+      interests: ["Robotics", "Arduino"],
+      guardian: {
+        name: "Suresh Kumar",
+        relation: "Father",
+        mobile: "+919876500011",
+        email: "suresh.parent@example.com",
+        consentAccepted: true,
+        acceptedAt: "2026-12-11T10:00:00.000Z",
+      },
+      consent: {
+        accepted: true,
+        acceptedAt: "2026-12-11T10:00:00.000Z",
+        version: "DPDP-2026-v1",
+      },
+    },
+  };
+
+  const mapped0010 = extractMappedSubmissionData(club0010Submission, []);
+  assert.strictEqual(mapped0010.personData.isMinor, true);
+  assert.strictEqual(mapped0010.personData.guardian?.name, "Suresh Kumar");
+  assert.strictEqual(mapped0010.personData.guardian?.phone, "+919876500011");
+  assert.strictEqual(mapped0010.personData.guardian?.consentGiven, true);
+  assert.strictEqual(
+    mapped0010.personData.guardian?.consentDate,
+    "2026-12-11T10:00:00.000Z"
+  );
+
+  const grouped0010 = await groupClubMembershipsByPerson(
+    [
+      {
+        _id: "club_mem_0010",
+        personId: "p_0010",
+        personNo: "TT-P-0099",
+        submissionNo: "TTRC-CLUB-2026-0010",
+        category: mapped0010.clubMembership!.category,
+        status: "PENDING_APPROVAL",
+        interests: mapped0010.clubMembership!.interests,
+        isMinor: true,
+        source: "WEBSITE_CLUB",
+        createdAt: new Date("2026-12-11T10:00:00.000Z"),
+      },
+    ],
+    new Map([
+      [
+        "p_0010",
+        {
+          id: "p_0010",
+          personNo: "TT-P-0099",
+          name: mapped0010.personData.name,
+          dob: mapped0010.personData.dob,
+          isMinor: mapped0010.personData.isMinor,
+          guardian: mapped0010.personData.guardian,
+        },
+      ],
+    ])
+  );
+  assert.strictEqual(grouped0010.length, 1);
+  assert.strictEqual(grouped0010[0].isMinor, true);
+  assert.strictEqual(
+    grouped0010[0].approvalAllowed,
+    true,
+    "Minor with website guardian.mobile & guardian.consentAccepted must unlock Approve button"
+  );
+
+  // Confirm complete-profile service saves into identical guardian.phone & guardian.consentGiven fields
+  const tokenSvcSrc = fs.readFileSync(
+    path.join(process.cwd(), "lib/people/profileTokenService.ts"),
+    "utf-8"
+  );
+  assert(tokenSvcSrc.includes("phone: gPhone"));
+  assert(tokenSvcSrc.includes("consentGiven: true"));
+  console.log("[PASS] Exact website minor guardian payload (TTRC-CLUB-2026-0010) unlocks approval + complete-profile matches schema");
 
   console.log("\nAll Phase 4 assertions PASSED.");
 }

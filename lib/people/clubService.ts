@@ -55,9 +55,10 @@ export function checkMinorApprovalEligibility(
   }
 
   const g = person?.guardian;
+  const gPhone = g?.phone || g?.mobile;
   const hasName = Boolean(g?.name && String(g.name).trim().length >= 2);
-  const hasPhone = Boolean(g?.phone && String(g.phone).trim().length >= 5);
-  const hasConsent = Boolean(g?.consentGiven === true);
+  const hasPhone = Boolean(gPhone && String(gPhone).trim().length >= 5);
+  const hasConsent = Boolean(g?.consentGiven === true || g?.consentAccepted === true);
 
   if (!hasName || !hasPhone || !hasConsent) {
     return {

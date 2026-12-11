@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
@@ -28,7 +28,8 @@ import {
   Award,
   ShoppingCart,
   Building2,
-  ClipboardList
+  ClipboardList,
+  GraduationCap
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +47,17 @@ export function Sidebar({
   const pathname = usePathname();
   const { data: session } = useSession();
   const role = (session?.user as any)?.role || "ADMIN";
+  const [peopleEnabled, setPeopleEnabled] = useState(false);
+
+  useEffect(() => {
+    if (role !== "SUPER_ADMIN") return;
+    fetch("/api/v2/people/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.enabled) setPeopleEnabled(true);
+      })
+      .catch(() => {});
+  }, [role]);
 
   const isSuperAdmin = role === "SUPER_ADMIN" || role === "ADMIN";
   const isFinance = ["SUPER_ADMIN", "ADMIN", "FINANCE"].includes(role);
@@ -85,6 +97,9 @@ export function Sidebar({
       items: [
         { name: "Applications", href: "/applications", icon: Users },
         { name: "Certificates", href: "/certificates", icon: Award },
+        ...(peopleEnabled
+          ? [{ name: "People & Learning", href: "/people", icon: GraduationCap }]
+          : []),
       ],
     },
     {

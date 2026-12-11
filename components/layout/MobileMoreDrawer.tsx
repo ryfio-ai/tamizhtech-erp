@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { 
   X, 
@@ -22,7 +22,8 @@ import {
   Award,
   ShoppingCart,
   Building2,
-  ClipboardList
+  ClipboardList,
+  GraduationCap
 } from "lucide-react";
 import Link from "next/link";
 import { signOut, useSession } from "next-auth/react";
@@ -37,6 +38,17 @@ interface MobileMoreDrawerProps {
 export function MobileMoreDrawer({ open, onOpenChange }: MobileMoreDrawerProps) {
   const { data: session } = useSession();
   const role = (session?.user as any)?.role || "ADMIN";
+  const [peopleEnabled, setPeopleEnabled] = useState(false);
+
+  useEffect(() => {
+    if (role !== "SUPER_ADMIN") return;
+    fetch("/api/v2/people/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.enabled) setPeopleEnabled(true);
+      })
+      .catch(() => {});
+  }, [role]);
 
   const isSuperAdmin = role === "SUPER_ADMIN" || role === "ADMIN";
   const isEngineering = ["SUPER_ADMIN", "ADMIN", "ENGINEERING", "OPERATIONS"].includes(role);
@@ -67,6 +79,9 @@ export function MobileMoreDrawer({ open, onOpenChange }: MobileMoreDrawerProps) 
         { label: "HR & Team", href: "/hr", icon: Users, desc: "Staff directory & payroll" },
         { label: "Job Applications", href: "/applications", icon: FileText, desc: "Candidate applications" },
         { label: "Certificates", href: "/certificates", icon: Award, desc: "Student workshop certificates" },
+        ...(peopleEnabled
+          ? [{ label: "People & Learning", href: "/people", icon: GraduationCap, desc: "Registry, internships, TRC & courses" }]
+          : []),
       ],
     },
     {

@@ -7,6 +7,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CheckCircle2, Loader2 } from "lucide-react";
 
+function isDobMinor(dobStr: string): boolean {
+  if (!dobStr) return false;
+  const birth = new Date(dobStr);
+  if (Number.isNaN(birth.getTime())) return false;
+  const ageYears = (Date.now() - birth.getTime()) / (365.25 * 24 * 60 * 60 * 1000);
+  return ageYears < 18;
+}
+
 export default function CompleteProfilePublicPage() {
   const params = useParams();
   const token = String(params?.token || "");
@@ -19,9 +27,11 @@ export default function CompleteProfilePublicPage() {
   const [done, setDone] = useState(false);
 
   const [form, setForm] = useState({
+    dob: "",
     graduationYear: "",
     address: "",
     resumeKey: "",
+    linkedinUrl: "",
     guardianName: "",
     guardianRelation: "Parent",
     guardianPhone: "",
@@ -90,6 +100,9 @@ export default function CompleteProfilePublicPage() {
     }
   };
 
+  const showGuardianSection =
+    Boolean(context?.missing?.guardianDetails) || isDobMinor(form.dob);
+
   return (
     <div className="min-h-screen bg-slate-50 py-8 px-4">
       <div className="max-w-lg mx-auto rounded-2xl border bg-white p-6 shadow-sm space-y-5">
@@ -141,6 +154,18 @@ export default function CompleteProfilePublicPage() {
               </div>
             )}
 
+            {context.missing?.dob && (
+              <div>
+                <Label>Date of Birth / பிறந்த தேதி *</Label>
+                <Input
+                  type="date"
+                  required
+                  value={form.dob}
+                  onChange={(e) => setForm({ ...form, dob: e.target.value })}
+                />
+              </div>
+            )}
+
             {context.missing?.graduationYear && (
               <div>
                 <Label>Graduation Year / பட்டப்படிப்பு ஆண்டு</Label>
@@ -167,6 +192,18 @@ export default function CompleteProfilePublicPage() {
               </div>
             )}
 
+            {context.missing?.linkedinUrl && (
+              <div>
+                <Label>Valid LinkedIn Profile URL (e.g. https://linkedin.com/in/your-name)</Label>
+                <Input
+                  type="url"
+                  value={form.linkedinUrl}
+                  onChange={(e) => setForm({ ...form, linkedinUrl: e.target.value })}
+                  placeholder="https://www.linkedin.com/in/username"
+                />
+              </div>
+            )}
+
             {context.missing?.resumeFile && (
               <div>
                 <Label>
@@ -183,10 +220,10 @@ export default function CompleteProfilePublicPage() {
               </div>
             )}
 
-            {context.missing?.guardianDetails && (
-              <div className="rounded-lg border bg-slate-50 p-3 space-y-2">
-                <div className="text-xs font-semibold">
-                  Parent / Guardian Details (Required for Minors) / பெற்றோர் விவரம்
+            {showGuardianSection && (
+              <div className="rounded-lg border bg-amber-50/70 border-amber-200 p-3 space-y-2">
+                <div className="text-xs font-semibold text-amber-900">
+                  Parent / Guardian Details (Required for Under-18 Applicants) / பெற்றோர் விவரம்
                 </div>
                 <Input
                   required

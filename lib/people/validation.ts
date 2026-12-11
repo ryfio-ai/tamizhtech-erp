@@ -132,6 +132,7 @@ export function computeProfileCompleteness(profile: Record<string, any>): {
     { field: "name", label: "Full Name", ok: Boolean(profile.name?.trim()) },
     { field: "mobileNormalized", label: "Mobile Number", ok: Boolean(profile.mobileNormalized) },
     { field: "email", label: "Email Address", ok: Boolean(profile.email?.trim()) },
+    { field: "dob", label: "Date of Birth", ok: Boolean(profile.dob) },
     { field: "city", label: "City", ok: Boolean(profile.city?.trim()) },
     { field: "address", label: "Address", ok: Boolean(profile.address?.trim()) },
     {
@@ -139,6 +140,9 @@ export function computeProfileCompleteness(profile: Record<string, any>): {
       label: "Resume / CV",
       ok: Boolean(profile.resumeKey || (profile.resumeUrl && !profile.invalidResumeLink)),
     },
+    ...(profile.invalidLinkedinLink
+      ? [{ field: "linkedinUrl", label: "Valid LinkedIn URL", ok: false }]
+      : []),
     {
       field: "consent",
       label: "DPDP Consent",

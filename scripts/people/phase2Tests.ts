@@ -14,8 +14,10 @@ import {
   extractMappedSubmissionData,
   parseCareerCoverMessage,
   parseClubMessage,
+  validateLinkedinUrl,
   validateResumeUrl,
 } from "../../lib/people/ingestionService";
+import { computeProfileCompleteness } from "../../lib/people/validation";
 
 function walkRoutes(dir: string): string[] {
   const results: string[] = [];
@@ -100,7 +102,25 @@ async function runTests() {
     validateResumeUrl("https://drive.google.com/file/d/abc/view").isValid,
     true
   );
-  console.log("PASS: Resume URL validation flags chrome-extension:// and LinkedIn feed");
+  assert.strictEqual(
+    validateLinkedinUrl("https://www.linkedin.com/feed/").isValid,
+    false
+  );
+  assert.strictEqual(
+    validateLinkedinUrl("https://www.linkedin.com/in/malavaraj-p").isValid,
+    true
+  );
+  assert.strictEqual(detectMinorStatus({ dob: "2009-06-15" }), true);
+  assert.strictEqual(detectMinorStatus({ dob: "2002-06-15" }), false);
+  const compCheck = computeProfileCompleteness({
+    name: "Test",
+    mobileNormalized: "+919876543210",
+    invalidLinkedinLink: true,
+    consentStatus: "GRANTED",
+  });
+  assert(compCheck.missingFields.includes("Date of Birth"));
+  assert(compCheck.missingFields.includes("Valid LinkedIn URL"));
+  console.log("PASS: Resume/LinkedIn URL validation & DOB minor/missing-info checks verified");
 
   // 4. Role mapping
   const matched = matchInternshipProgramByRole(

@@ -105,6 +105,52 @@ export function validateResumeUrl(url?: string | null): {
   return { isValid: true };
 }
 
+export function validateLinkedinUrl(url?: string | null): {
+  isValid: boolean;
+  reason?: string;
+} {
+  if (!url || !url.trim()) return { isValid: true };
+  const trimmed = url.trim();
+  const lower = trimmed.toLowerCase();
+
+  if (
+    lower.startsWith("chrome-extension://") ||
+    lower.startsWith("file://") ||
+    lower.startsWith("javascript:")
+  ) {
+    return { isValid: false, reason: "Invalid browser/local URL scheme" };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { isValid: false, reason: "Malformed LinkedIn URL" };
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return { isValid: false, reason: `Unsupported protocol ${parsed.protocol}` };
+  }
+
+  if (parsed.hostname.includes("linkedin.com")) {
+    const p = parsed.pathname.toLowerCase();
+    if (p.startsWith("/feed") || p === "/" || p.startsWith("/jobs")) {
+      return {
+        isValid: false,
+        reason: "Generic LinkedIn feed/home URL instead of profile (/in/...)",
+      };
+    }
+    if (!p.startsWith("/in/") && !p.startsWith("/pub/") && !p.startsWith("/company/")) {
+      return {
+        isValid: false,
+        reason: "LinkedIn URL must point to a profile (/in/...)",
+      };
+    }
+  }
+
+  return { isValid: true };
+}
+
 export function normalizeSkillLevel(raw?: string | null): SkillLevel | null {
   if (!raw) return null;
   const low = raw.toLowerCase();
@@ -252,6 +298,9 @@ export function extractMappedSubmissionData(
     const experienceText = payload.experience || coverParsed.experience || null;
     const skillLevel = normalizeSkillLevel(experienceText);
     const linkedinUrl = payload.linkedinUrl || coverParsed.linkedin || null;
+    const linkedinCheck = linkedinUrl
+      ? validateLinkedinUrl(linkedinUrl)
+      : { isValid: true };
     const githubUrl = payload.githubUrl || null;
     const graduationYear = payload.graduationYear
       ? Number(payload.graduationYear) || String(payload.graduationYear)
@@ -296,6 +345,9 @@ export function extractMappedSubmissionData(
         graduationYear,
         skillLevel,
         linkedinUrl,
+        invalidLinkedinLink: Boolean(linkedinUrl && !linkedinCheck.isValid),
+        invalidLinkedinReason:
+          linkedinUrl && !linkedinCheck.isValid ? linkedinCheck.reason : null,
         githubUrl,
         resumeUrl,
         resumeLinkOnly,
@@ -463,6 +515,7 @@ export async function syncWebsiteSubmissions(options: {
     uncertainDuplicatesForReview: [] as any[],
     unmappedRoles: [] as any[],
     brokenResumeLinks: [] as any[],
+    brokenLinkedinLinks: [] as any[],
     minorFlags: [] as any[],
     failures: [] as any[],
     committedCount: 0,
@@ -536,6 +589,14 @@ export async function syncWebsiteSubmissions(options: {
             name: personData.name,
             resumeUrl: personData.resumeUrl,
             reason: personData.invalidResumeReason,
+          });
+        }
+        if ((personData as any).invalidLinkedinLink) {
+          report.brokenLinkedinLinks.push({
+            submissionNo: sub.submissionNo,
+            name: personData.name,
+            linkedinUrl: (personData as any).linkedinUrl,
+            reason: (personData as any).invalidLinkedinReason,
           });
         }
       }
@@ -633,6 +694,8 @@ export async function syncWebsiteSubmissions(options: {
           skills: (personData as any).skills || [],
           tags: [],
           linkedinUrl: (personData as any).linkedinUrl || null,
+          invalidLinkedinLink: Boolean((personData as any).invalidLinkedinLink),
+          invalidLinkedinReason: (personData as any).invalidLinkedinReason || null,
           githubUrl: (personData as any).githubUrl || null,
           resumeUrl: (personData as any).resumeUrl || null,
           resumeLinkOnly: Boolean((personData as any).resumeLinkOnly),

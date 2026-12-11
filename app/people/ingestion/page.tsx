@@ -178,9 +178,10 @@ export default function PeopleIngestionPage() {
               </div>
             </div>
             <div className="rounded-lg border p-3">
-              <div className="text-slate-500">Broken Resume Links</div>
+              <div className="text-slate-500">Broken Links (Resume/LI)</div>
               <div className="text-lg font-bold text-red-700">
-                {report.brokenResumeLinks.length}
+                {(report.brokenResumeLinks?.length || 0) +
+                  (report.brokenLinkedinLinks?.length || 0)}
               </div>
             </div>
             <div className="rounded-lg border p-3">
@@ -276,6 +277,7 @@ export default function PeopleIngestionPage() {
 
           {(report.unmappedRoles.length > 0 ||
             report.brokenResumeLinks.length > 0 ||
+            (report.brokenLinkedinLinks?.length || 0) > 0 ||
             report.uncertainDuplicatesForReview.length > 0) && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
               <div className="rounded-lg border p-3 bg-orange-50/50">
@@ -292,15 +294,22 @@ export default function PeopleIngestionPage() {
 
               <div className="rounded-lg border p-3 bg-red-50/50">
                 <div className="font-semibold flex items-center gap-1 text-red-900 mb-2">
-                  <AlertTriangle className="w-3.5 h-3.5" /> Broken Resume Links
+                  <AlertTriangle className="w-3.5 h-3.5" /> Broken Resume &amp; LinkedIn Links
                 </div>
                 {report.brokenResumeLinks.map((b: any) => (
-                  <div key={b.submissionNo} className="mb-1">
-                    <span className="font-mono">{b.submissionNo}</span>: {b.reason} (
+                  <div key={`r-${b.submissionNo}`} className="mb-1">
+                    <span className="font-mono">{b.submissionNo}</span> (Resume): {b.reason} (
                     {b.resumeUrl})
                   </div>
                 ))}
-                {!report.brokenResumeLinks.length && (
+                {(report.brokenLinkedinLinks || []).map((b: any) => (
+                  <div key={`l-${b.submissionNo}`} className="mb-1">
+                    <span className="font-mono">{b.submissionNo}</span> (LinkedIn): {b.reason} (
+                    {b.linkedinUrl})
+                  </div>
+                ))}
+                {!report.brokenResumeLinks.length &&
+                  !(report.brokenLinkedinLinks || []).length && (
                   <div className="text-slate-400">None</div>
                 )}
               </div>

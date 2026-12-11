@@ -5,6 +5,10 @@ import { DPDP_POLICY_VERSION, PEOPLE_COLLECTIONS } from "@/lib/people/config";
 import { ensurePeopleIndexes } from "@/lib/people/indexes";
 import { computeProfileCompleteness } from "@/lib/people/validation";
 import { logPeopleAudit } from "@/lib/people/auth";
+import {
+  detectMinorStatus,
+  validateLinkedinUrl,
+} from "@/lib/people/ingestionService";
 
 export async function createCompleteProfileToken(
   personId: string,
@@ -62,10 +66,13 @@ export async function getCompleteProfileTokenContext(token: string) {
     return { valid: false, reason: "Profile no longer available." };
   }
 
+  const needsDob = !person.dob;
   const needsGraduationYear =
     (person.types?.includes("STUDENT") || person.types?.includes("INTERN")) &&
     !person.graduationYear;
-  const needsResumeFile = !person.resumeKey && (!person.resumeUrl || person.invalidResumeLink);
+  const needsResumeFile =
+    !person.resumeKey && (!person.resumeUrl || person.invalidResumeLink);
+  const needsLinkedinUrl = Boolean(person.invalidLinkedinLink);
   const needsAddress = !person.address?.trim();
   const needsGuardian =
     Boolean(person.isMinor) &&
@@ -76,14 +83,24 @@ export async function getCompleteProfileTokenContext(token: string) {
 
   return {
     valid: true,
-    alreadyCompleted: Boolean(tokenDoc.usedAt) && !needsDpdpConsent && !needsGraduationYear && !needsResumeFile && !needsAddress && !needsGuardian,
+    alreadyCompleted:
+      Boolean(tokenDoc.usedAt) &&
+      !needsDob &&
+      !needsDpdpConsent &&
+      !needsGraduationYear &&
+      !needsResumeFile &&
+      !needsLinkedinUrl &&
+      !needsAddress &&
+      !needsGuardian,
     expiresAt: tokenDoc.expiresAt,
     personNo: person.personNo,
     firstName: String(person.name || "").split(" ")[0] || "Applicant",
     isMinor: Boolean(person.isMinor),
     missing: {
+      dob: needsDob,
       graduationYear: needsGraduationYear,
       resumeFile: needsResumeFile,
+      linkedinUrl: needsLinkedinUrl,
       address: needsAddress,
       guardianDetails: needsGuardian,
       dpdpConsent: needsDpdpConsent,
@@ -94,8 +111,10 @@ export async function getCompleteProfileTokenContext(token: string) {
 export async function submitCompleteProfileToken(
   token: string,
   input: {
+    dob?: string | null;
     graduationYear?: number | string | null;
     resumeKey?: string | null;
+    linkedinUrl?: string | null;
     address?: string | null;
     guardianName?: string | null;
     guardianRelation?: string | null;
@@ -123,6 +142,16 @@ export async function submitCompleteProfileToken(
     .findOne({ _id: new ObjectId(personId) });
   if (!person) throw new Error("Profile not found.");
 
+  const effectiveDob = input.dob?.trim() || person.dob || null;
+  if (ctx.missing?.dob && !effectiveDob) {
+    throw new Error("Date of birth is required.");
+  }
+
+  const effectiveIsMinor = detectMinorStatus({
+    isMinorFlag: Boolean(person.isMinor),
+    dob: effectiveDob,
+  });
+
   if (ctx.missing?.dpdpConsent && !input.dpdpConsent) {
     throw new Error("DPDP consent is required.");
   }
@@ -133,6 +162,13 @@ export async function submitCompleteProfileToken(
     updatedAt: now,
   };
 
+  if (input.dob?.trim()) {
+    updateData.dob = input.dob.trim();
+  }
+  if (effectiveIsMinor && !person.isMinor) {
+    updateData.isMinor = true;
+  }
+
   if (input.graduationYear) {
     updateData.graduationYear =
       Number(input.graduationYear) || String(input.graduationYear);
@@ -141,11 +177,22 @@ export async function submitCompleteProfileToken(
     updateData.resumeKey = input.resumeKey;
     updateData.resumeLinkOnly = false;
     updateData.invalidResumeLink = false;
+    updateData.invalidResumeReason = null;
+  }
+  if (input.linkedinUrl?.trim()) {
+    const check = validateLinkedinUrl(input.linkedinUrl);
+    if (!check.isValid) {
+      throw new Error(check.reason || "Please enter a valid LinkedIn profile URL (/in/...).");
+    }
+    updateData.linkedinUrl = input.linkedinUrl.trim();
+    updateData.invalidLinkedinLink = false;
+    updateData.invalidLinkedinReason = null;
   }
   if (input.address?.trim()) {
     updateData.address = input.address.trim();
   }
-  if (person.isMinor) {
+
+  if (effectiveIsMinor) {
     const gName = input.guardianName?.trim() || person.guardian?.name || "";
     const gPhone = input.guardianPhone?.trim() || person.guardian?.phone || "";
     const gConsent = Boolean(
@@ -153,12 +200,13 @@ export async function submitCompleteProfileToken(
     );
     if (!gName || !gPhone || !gConsent) {
       throw new Error(
-        "Parent/Guardian name, phone, and consent are required for minors."
+        "Because the applicant is under 18, parent/guardian name, phone, and guardian consent are required before activation."
       );
     }
     updateData.guardian = {
       name: gName,
-      relation: input.guardianRelation?.trim() || person.guardian?.relation || "Parent",
+      relation:
+        input.guardianRelation?.trim() || person.guardian?.relation || "Parent",
       phone: gPhone,
       email: input.guardianEmail?.trim() || person.guardian?.email || null,
       consentGiven: true,
@@ -167,8 +215,9 @@ export async function submitCompleteProfileToken(
   }
 
   if (input.dpdpConsent) {
-    updateData.consentStatus = "GRANTED";
-    updateData.limitedMode = false;
+    const guardianOk = !effectiveIsMinor || Boolean(updateData.guardian?.consentGiven || person.guardian?.consentGiven);
+    updateData.consentStatus = guardianOk ? "GRANTED" : "PENDING";
+    updateData.limitedMode = !guardianOk;
 
     await db.collection(PEOPLE_COLLECTIONS.CONSENT_RECORDS).insertOne({
       personId,
@@ -202,6 +251,7 @@ export async function submitCompleteProfileToken(
     entityId: personId,
     newData: {
       personNo: person.personNo,
+      isMinor: effectiveIsMinor,
       completenessScore: completeness.score,
     },
     ipAddress,
@@ -210,6 +260,7 @@ export async function submitCompleteProfileToken(
   return {
     success: true,
     personNo: person.personNo,
+    isMinor: effectiveIsMinor,
     completenessScore: completeness.score,
   };
 }

@@ -73,6 +73,15 @@ export async function ensurePeopleIndexes(): Promise<void> {
         { key: { personId: 1, createdAt: -1 }, name: "idx_trc_person" },
         { key: { submissionId: 1 }, name: "idx_trc_submission" },
         { key: { status: 1 }, name: "idx_trc_status" },
+        {
+          key: { membershipNo: 1 },
+          unique: true,
+          partialFilterExpression: { membershipNo: { $type: "string" } },
+          name: "uniq_trc_membershipNo",
+        },
+      ]),
+      db.collection(PEOPLE_COLLECTIONS.TRC_BOOKINGS).createIndexes([
+        { key: { status: 1, createdAt: -1 }, name: "idx_trc_booking_status" },
       ]),
       db.collection(PEOPLE_COLLECTIONS.PUBLIC_RATE_LIMITS).createIndexes([
         { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: "ttl_rate_limit" },

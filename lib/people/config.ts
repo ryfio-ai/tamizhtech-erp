@@ -10,7 +10,11 @@ export const PEOPLE_COLLECTIONS = {
   NOTIFICATION_LOGS: "people_notification_logs",
   INTERNSHIP_PROGRAMS: "people_internship_programs",
   INTERNSHIP_APPLICATIONS: "people_internship_applications",
+  INTERN_ATTENDANCE: "people_intern_attendance",
+  INTERN_LEAVES: "people_intern_leaves",
+  STIPEND_RUNS: "people_stipend_runs",
   TRC_MEMBERSHIPS: "people_trc_memberships",
+  CERTIFICATES: "people_certificates",
   PUBLIC_RATE_LIMITS: "people_public_rate_limits",
   UPLOADS_META: "people_uploads_meta",
 } as const;

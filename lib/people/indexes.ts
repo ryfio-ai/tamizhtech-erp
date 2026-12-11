@@ -59,6 +59,16 @@ export async function ensurePeopleIndexes(): Promise<void> {
         { key: { submissionId: 1 }, name: "idx_intern_submission" },
         { key: { stage: 1 }, name: "idx_intern_stage" },
       ]),
+      db.collection(PEOPLE_COLLECTIONS.INTERN_ATTENDANCE).createIndexes([
+        { key: { applicationId: 1, date: 1 }, unique: true, name: "uniq_intern_att_day" },
+        { key: { date: -1 }, name: "idx_intern_att_date" },
+      ]),
+      db.collection(PEOPLE_COLLECTIONS.INTERN_LEAVES).createIndexes([
+        { key: { applicationId: 1, startDate: -1 }, name: "idx_intern_leave_app" },
+      ]),
+      db.collection(PEOPLE_COLLECTIONS.STIPEND_RUNS).createIndexes([
+        { key: { monthKey: 1 }, unique: true, name: "uniq_stipend_month" },
+      ]),
       db.collection(PEOPLE_COLLECTIONS.TRC_MEMBERSHIPS).createIndexes([
         { key: { personId: 1, createdAt: -1 }, name: "idx_trc_person" },
         { key: { submissionId: 1 }, name: "idx_trc_submission" },

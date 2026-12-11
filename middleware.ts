@@ -22,6 +22,8 @@ export default withAuth(
         if (
           pathname.startsWith("/login") || 
           pathname.startsWith("/api/auth") ||
+          pathname.startsWith("/.well-known") ||
+          pathname.startsWith("/oauth") ||
           pathname.includes("_next") ||
           pathname === "/favicon.ico" ||
           pathname.startsWith("/assets") ||
@@ -48,6 +50,6 @@ export const config = {
      * - favicon.ico (favicon file)
      * - static image and media assets
      */
-    "/((?!api|_next/static|_next/image|favicon.ico|assets|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!api|\\.well-known|oauth|_next/static|_next/image|favicon.ico|assets|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

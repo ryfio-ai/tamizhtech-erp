@@ -9,8 +9,10 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { LoadingSkeleton } from "@/components/shared/LoadingSkeleton";
 import { toast } from "sonner";
-import { ArrowLeft, CheckCircle2, FileText, Plus } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Download, ExternalLink, FileCheck2, FileText, Plus } from "lucide-react";
 import { INTERNSHIP_STAGES } from "@/lib/people/internshipService";
+import { LetterWorkflowModal } from "@/components/people/LetterWorkflowModal";
+import type { LetterDocumentType } from "@/lib/people/letterSettingsService";
 
 export default function InternshipApplicationDetailPage() {
   const params = useParams();
@@ -18,6 +20,10 @@ export default function InternshipApplicationDetailPage() {
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<any>(null);
   const [programs, setPrograms] = useState<any[]>([]);
+  const [issuedLetters, setIssuedLetters] = useState<any[]>([]);
+  const [letterModalOpen, setLetterModalOpen] = useState(false);
+  const [letterModalId, setLetterModalId] = useState<string | null>(null);
+  const [letterModalType, setLetterModalType] = useState<LetterDocumentType>("INTERNSHIP_OFFER");
 
   // Form states
   const [interview, setInterview] = useState({
@@ -50,14 +56,19 @@ export default function InternshipApplicationDetailPage() {
     if (!id) return;
     setLoading(true);
     try {
-      const [detailRes, progRes] = await Promise.all([
+      const [detailRes, progRes, ltrRes] = await Promise.all([
         fetch(`/api/v2/people/internships/applications/${id}`),
         fetch("/api/v2/people/internships/programs"),
+        fetch(`/api/v2/people/internships/letters?applicationId=${encodeURIComponent(id)}`),
       ]);
-      const [detailJson, progJson] = await Promise.all([
+      const [detailJson, progJson, ltrJson] = await Promise.all([
         detailRes.json(),
         progRes.json(),
+        ltrRes.json(),
       ]);
+      if (ltrJson.success) {
+        setIssuedLetters(ltrJson.letters || []);
+      }
       if (detailJson.success) {
         setData(detailJson);
         const app = detailJson.application;
@@ -585,7 +596,7 @@ export default function InternshipApplicationDetailPage() {
               <Plus className="w-3.5 h-3.5" />
             </Button>
           </div>
-          <div className="space-y-1.5">
+              <div className="space-y-1.5">
             {(app.weeklyReports || []).map((w: any) => (
               <div key={w.id} className="rounded border p-2">
                 <div className="font-semibold">
@@ -602,6 +613,131 @@ export default function InternshipApplicationDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Official Letters & Certificates Workspace */}
+      <div className="rounded-xl border bg-white p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-semibold text-sm text-[#1F2A44]">
+              Official Letters &amp; Certificates (Manual Approval Required Before Any Email)
+            </h2>
+            <p className="text-xs text-slate-500">
+              Create Draft, preview side-by-side A4 PDF + Email, then confirm manual approval to allocate ref &amp; send.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setLetterModalId(null);
+                setLetterModalType("INTERNSHIP_OFFER");
+                setLetterModalOpen(true);
+              }}
+            >
+              <FileCheck2 className="w-3.5 h-3.5 mr-1.5" /> Create Internship Offer
+            </Button>
+            <Button
+              size="sm"
+              className="bg-[#1F2A44] hover:bg-[#162036] text-white"
+              onClick={() => {
+                setLetterModalId(null);
+                setLetterModalType("INTERNSHIP_CERTIFICATE");
+                setLetterModalOpen(true);
+              }}
+            >
+              <Plus className="w-3.5 h-3.5 mr-1.5" /> Create Internship Certificate
+            </Button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto border rounded-lg">
+          <table className="w-full text-xs">
+            <thead className="bg-slate-50 border-b text-left text-slate-600">
+              <tr>
+                <th className="p-2.5">Ref No.</th>
+                <th className="p-2.5">Type &amp; Status</th>
+                <th className="p-2.5">Signatory</th>
+                <th className="p-2.5">Sent To</th>
+                <th className="p-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {issuedLetters.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="p-4 text-center text-slate-500">
+                    No drafts or issued letters yet for this application.
+                  </td>
+                </tr>
+              )}
+              {issuedLetters.map((ltr) => (
+                <tr key={ltr.id}>
+                  <td className="p-2.5 font-mono font-semibold text-slate-900">
+                    {ltr.letterNo || "DRAFT"}
+                  </td>
+                  <td className="p-2.5 space-x-1.5">
+                    <Badge variant="outline">{ltr.documentType}</Badge>
+                    <Badge variant="outline">{ltr.status}</Badge>
+                  </td>
+                  <td className="p-2.5 text-slate-600">
+                    {ltr.signedByText || `Signatory ${ltr.signatoryChoice || "A"}`}
+                  </td>
+                  <td className="p-2.5 text-slate-600">
+                    {(ltr.sentTo || []).join(", ") || "Not sent"}
+                  </td>
+                  <td className="p-2.5 text-right space-x-1.5 whitespace-nowrap">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setLetterModalId(ltr.id);
+                        setLetterModalType(ltr.documentType);
+                        setLetterModalOpen(true);
+                      }}
+                    >
+                      {ltr.status === "DRAFT" ? "Preview / Approve" : "Open"}
+                    </Button>
+                    {ltr.status !== "DRAFT" && (
+                      <>
+                        <a
+                          href={`/api/v2/people/internships/letters/${ltr.id}/download`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <Button size="sm" variant="outline">
+                            <Download className="w-3.5 h-3.5 mr-1" /> Stored PDF
+                          </Button>
+                        </a>
+                        {ltr.verificationId && (
+                          <a
+                            href={`/people-public/verify/letter/${ltr.verificationId}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <Button size="sm" variant="ghost">
+                              <ExternalLink className="w-3.5 h-3.5 mr-1" /> Verify
+                            </Button>
+                          </a>
+                        )}
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <LetterWorkflowModal
+        open={letterModalOpen}
+        onOpenChange={setLetterModalOpen}
+        initialLetterId={letterModalId}
+        initialDocumentType={letterModalType}
+        personId={person?.id}
+        applicationId={id}
+        onSuccess={load}
+      />
     </div>
   );
 }

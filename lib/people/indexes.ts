@@ -89,6 +89,27 @@ export async function ensurePeopleIndexes(): Promise<void> {
       db.collection(PEOPLE_COLLECTIONS.UPLOADS_META).createIndexes([
         { key: { storageKey: 1 }, unique: true, name: "uniq_upload_key" },
       ]),
+      db.collection(PEOPLE_COLLECTIONS.ISSUED_LETTERS).createIndexes([
+        {
+          key: { letterNo: 1 },
+          unique: true,
+          partialFilterExpression: { letterNo: { $type: "string" } },
+          name: "uniq_issued_letterNo",
+        },
+        {
+          key: { verificationId: 1 },
+          unique: true,
+          partialFilterExpression: { verificationId: { $type: "string" } },
+          name: "uniq_issued_verificationId",
+        },
+        { key: { sha256Hash: 1 }, name: "idx_issued_sha256" },
+        { key: { applicationId: 1, issuedAt: -1 }, name: "idx_issued_app" },
+        { key: { personId: 1, documentType: 1, createdAt: -1 }, name: "idx_issued_person_type" },
+        { key: { status: 1, createdAt: -1 }, name: "idx_issued_status" },
+      ]),
+      db.collection(PEOPLE_COLLECTIONS.LETTER_EMAILS).createIndexes([
+        { key: { letterId: 1, sentAt: -1 }, name: "idx_letter_emails_letter" },
+      ]),
     ]);
 
     indexesEnsured = true;

@@ -34,6 +34,8 @@ export const manualConsentInputSchema = z.object({
 
 export const personInputSchema = z.object({
   isDraft: z.boolean().optional().default(false),
+  salutation: z.string().max(20).optional().nullable(),
+  pronoun: z.enum(["he", "she", "they"]).optional().nullable(),
   name: z.string().min(2, "Name is required (min 2 chars)").max(150),
   photoKey: z.string().optional().nullable(),
   gender: z.string().max(30).optional().nullable(),

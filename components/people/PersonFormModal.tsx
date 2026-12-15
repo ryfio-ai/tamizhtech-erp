@@ -40,6 +40,8 @@ export function PersonFormModal({
   const [uploadingField, setUploadingField] = useState<string | null>(null);
 
   const [form, setForm] = useState({
+    salutation: "",
+    pronoun: "",
     name: "",
     mobile: "",
     whatsapp: "",
@@ -107,6 +109,8 @@ export function PersonFormModal({
     if (initialData) {
       setMode("FULL");
       setForm({
+        salutation: initialData.salutation || "",
+        pronoun: initialData.pronoun || "",
         name: initialData.name || "",
         mobile: initialData.mobile || "",
         whatsapp: initialData.whatsapp || "",
@@ -245,6 +249,8 @@ export function PersonFormModal({
     try {
       const payload: Record<string, any> = {
         isDraft,
+        salutation: form.salutation || undefined,
+        pronoun: form.pronoun || undefined,
         name: form.name,
         mobile: form.mobile,
         whatsapp: form.whatsapp || undefined,
@@ -516,6 +522,33 @@ export function PersonFormModal({
                     value={form.whatsapp}
                     onChange={(e) => setForm({ ...form, whatsapp: e.target.value })}
                   />
+                </div>
+                <div>
+                  <Label>Salutation</Label>
+                  <select
+                    value={form.salutation}
+                    onChange={(e) => setForm({ ...form, salutation: e.target.value })}
+                    className="w-full h-10 rounded-md border px-3 text-sm bg-white"
+                  >
+                    <option value="">-- Select --</option>
+                    <option value="Mr.">Mr.</option>
+                    <option value="Ms.">Ms.</option>
+                    <option value="Mrs.">Mrs.</option>
+                    <option value="Dr.">Dr.</option>
+                  </select>
+                </div>
+                <div>
+                  <Label>Pronoun (for Certificates)</Label>
+                  <select
+                    value={form.pronoun}
+                    onChange={(e) => setForm({ ...form, pronoun: e.target.value })}
+                    className="w-full h-10 rounded-md border px-3 text-sm bg-white"
+                  >
+                    <option value="">Auto / Specify on letter</option>
+                    <option value="he">he / him / his</option>
+                    <option value="she">she / her / her</option>
+                    <option value="they">they / them / their</option>
+                  </select>
                 </div>
                 <div>
                   <Label>Gender</Label>

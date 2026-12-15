@@ -8,11 +8,13 @@ import { Badge } from "@/components/ui/badge";
 import { LoadingSkeleton } from "@/components/shared/LoadingSkeleton";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { PersonFormModal } from "@/components/people/PersonFormModal";
+import { LetterWorkflowModal } from "@/components/people/LetterWorkflowModal";
 import { toast } from "sonner";
 import {
   ArrowLeft,
   Download,
   Edit,
+  FileCheck2,
   FileText,
   History,
   Link2,
@@ -47,6 +49,7 @@ export default function PersonDetailPage() {
   const [msgRecipient, setMsgRecipient] = useState("");
   const [sendingMsg, setSendingMsg] = useState(false);
   const [completeLinkUrl, setCompleteLinkUrl] = useState<string | null>(null);
+  const [letterModalOpen, setLetterModalOpen] = useState(false);
 
   const loadDetail = useCallback(async () => {
     if (!id) return;
@@ -241,6 +244,9 @@ export default function PersonDetailPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => setLetterModalOpen(true)}>
+            <FileCheck2 className="w-4 h-4 mr-1.5" /> Create Letter / Certificate
+          </Button>
           <Button variant="outline" size="sm" onClick={handleGenerateCompleteLink}>
             <Mail className="w-4 h-4 mr-1.5" /> 14-Day Complete Link
           </Button>
@@ -627,6 +633,12 @@ export default function PersonDetailPage() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <LetterWorkflowModal
+        open={letterModalOpen}
+        onOpenChange={setLetterModalOpen}
+        personId={id}
+      />
     </div>
   );
 }

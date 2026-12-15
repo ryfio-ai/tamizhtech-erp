@@ -1,0 +1,781 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { LoadingSkeleton } from "@/components/shared/LoadingSkeleton";
+import { toast } from "sonner";
+import {
+  CheckCircle2,
+  Eye,
+  Loader2,
+  Lock,
+  Plus,
+  Save,
+  Trash2,
+} from "lucide-react";
+import type { LetterDocumentType } from "@/lib/people/letterSettingsService";
+
+const DOC_TYPES: Array<{ key: LetterDocumentType; label: string }> = [
+  { key: "INTERNSHIP_OFFER", label: "Internship Offer" },
+  { key: "FULL_TIME_OFFER", label: "Full-Time Offer" },
+  { key: "INTERNSHIP_CERTIFICATE", label: "Internship Certificate" },
+  { key: "EXPERIENCE_CERTIFICATE", label: "Experience Certificate" },
+];
+
+export default function LetterheadSettingsPage() {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploadingAsset, setUploadingAsset] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [activeDocType, setActiveDocType] =
+    useState<LetterDocumentType>("INTERNSHIP_OFFER");
+  const [previewSignatory, setPreviewSignatory] = useState<string>("A");
+
+  const [form, setForm] = useState<any>({
+    companyNameHeader: "TAMIZH TECH PRIVATE LIMITED",
+    companyNameBody: "Tamizh Tech Private Limited",
+    cin: "U28299TZ2026PTC041878",
+    registeredOfficeAddress: "",
+    communicationAddress: "",
+    website: "",
+    email: "",
+    phone: "",
+    prefixesByType: {},
+    signatories: [],
+    defaultSignatoryByType: {},
+    emailSettings: {},
+    emailTemplates: {},
+    hasLogo: false,
+    templates: {},
+  });
+
+  const refreshPreview = useCallback(
+    async (draftForm: any, docType: LetterDocumentType, sigChoice: string) => {
+      setLoadingPreview(true);
+      try {
+        const res = await fetch(
+          "/api/v2/people/internships/letter-settings/preview",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...draftForm,
+              documentType: docType,
+              signatoryChoice: sigChoice,
+            }),
+          }
+        );
+        if (!res.ok) throw new Error("Preview failed");
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        setPreviewUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return url;
+        });
+      } catch {
+        toast.error("Failed to generate A4 PDF preview");
+      } finally {
+        setLoadingPreview(false);
+      }
+    },
+    []
+  );
+
+  const loadSettings = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/v2/people/internships/letter-settings");
+      const json = await res.json();
+      if (json.success && json.settings) {
+        setForm(json.settings);
+        await refreshPreview(json.settings, "INTERNSHIP_OFFER", "A");
+      }
+    } catch {
+      toast.error("Failed to load letterhead settings");
+    } finally {
+      setLoading(false);
+    }
+  }, [refreshPreview]);
+
+  useEffect(() => {
+    loadSettings();
+  }, [loadSettings]);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.registeredOfficeAddress?.trim()) {
+      toast.error(
+        "Registered Office Address is required (Companies Act 2013 sec 12(3)(c))."
+      );
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch("/api/v2/people/internships/letter-settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to save settings");
+      }
+      setForm(json.settings);
+      toast.success("Letterhead, Signatory & Email settings saved");
+      await refreshPreview(json.settings, activeDocType, previewSignatory);
+    } catch (err: any) {
+      toast.error(err?.message || "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleUploadAsset(
+    kind: "LOGO" | "SIGNATURE",
+    signatoryId?: string,
+    file?: File
+  ) {
+    if (!file) return;
+    setUploadingAsset(`${kind}_${signatoryId || "LOGO"}`);
+    try {
+      const fd = new FormData();
+      fd.append("kind", kind);
+      if (signatoryId) fd.append("signatoryId", signatoryId);
+      fd.append("file", file);
+      const res = await fetch(
+        "/api/v2/people/internships/letter-settings/assets",
+        { method: "POST", body: fd }
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || "Upload failed");
+      setForm(json.settings);
+      toast.success(
+        kind === "SIGNATURE"
+          ? `Signatory ${signatoryId} transparent PNG encrypted & saved server-side`
+          : "Corporate logo uploaded"
+      );
+      await refreshPreview(json.settings, activeDocType, previewSignatory);
+    } catch (err: any) {
+      toast.error(err?.message || "Upload failed");
+    } finally {
+      setUploadingAsset(null);
+    }
+  }
+
+  const tpl = form.templates?.[activeDocType] || {};
+  const emailTpl = form.emailTemplates?.[activeDocType] || {};
+
+  if (loading) return <LoadingSkeleton />;
+
+  return (
+    <div className="space-y-6 pb-12">
+      <PageHeader
+        title="Letterhead, Signatory & Email Settings"
+        description="Configure legal entity identity, two signatories with encrypted signature storage, email dispatch defaults, and editable templates"
+        actionLabel={loadingPreview ? "Rendering..." : "Refresh A4 Preview"}
+        actionIcon={
+          loadingPreview ? (
+            <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+          ) : (
+            <Eye className="w-4 h-4 mr-1.5" />
+          )
+        }
+        onAction={() => refreshPreview(form, activeDocType, previewSignatory)}
+      />
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <form onSubmit={handleSave} className="xl:col-span-6 space-y-5 text-xs">
+          {/* 1. Legal Entity */}
+          <div className="bg-white border rounded-xl p-5 space-y-3">
+            <h2 className="font-semibold text-sm text-[#1F2A44]">
+              1. Legal Entity &amp; Companies Act Header/Footer
+            </h2>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs">Letterhead Name (CAPS) *</Label>
+                <Input
+                  required
+                  value={form.companyNameHeader}
+                  onChange={(e) =>
+                    setForm({ ...form, companyNameHeader: e.target.value })
+                  }
+                />
+              </div>
+              <div>
+                <Label className="text-xs">Name in Sentences *</Label>
+                <Input
+                  required
+                  value={form.companyNameBody}
+                  onChange={(e) =>
+                    setForm({ ...form, companyNameBody: e.target.value })
+                  }
+                />
+              </div>
+              <div>
+                <Label className="text-xs">CIN *</Label>
+                <Input
+                  required
+                  value={form.cin}
+                  onChange={(e) => setForm({ ...form, cin: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label className="text-xs">Logo (PNG / SVG)</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="file"
+                    accept=".png,.svg,image/png,image/svg+xml"
+                    onChange={(e) =>
+                      handleUploadAsset("LOGO", undefined, e.target.files?.[0])
+                    }
+                  />
+                  <Badge variant="outline">
+                    {form.hasLogo ? "Uploaded" : "Default"}
+                  </Badge>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <Label className="text-xs">
+                Registered Office Address (Required — sec 12(3)(c) footer) *
+              </Label>
+              <Input
+                required
+                value={form.registeredOfficeAddress}
+                onChange={(e) =>
+                  setForm({ ...form, registeredOfficeAddress: e.target.value })
+                }
+                placeholder="Enter registered office address..."
+              />
+            </div>
+
+            <div>
+              <Label className="text-xs">Communication Address *</Label>
+              <Input
+                required
+                value={form.communicationAddress}
+                onChange={(e) =>
+                  setForm({ ...form, communicationAddress: e.target.value })
+                }
+              />
+            </div>
+
+            <div className="grid sm:grid-cols-3 gap-3">
+              <div>
+                <Label className="text-xs">Website *</Label>
+                <Input
+                  required
+                  value={form.website}
+                  onChange={(e) => setForm({ ...form, website: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label className="text-xs">Email *</Label>
+                <Input
+                  required
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                />
+              </div>
+              <div>
+                <Label className="text-xs">Phone *</Label>
+                <Input
+                  required
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t">
+              {DOC_TYPES.map((dt) => (
+                <div key={dt.key}>
+                  <Label className="text-xs">{dt.label} Prefix</Label>
+                  <Input
+                    value={form.prefixesByType?.[dt.key] || ""}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        prefixesByType: {
+                          ...(form.prefixesByType || {}),
+                          [dt.key]: e.target.value,
+                        },
+                      })
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 2. Signatories A & B + Encrypted PNG Upload */}
+          <div className="bg-white border rounded-xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold text-sm text-[#1F2A44]">
+                2. Authorized Signatories (Encrypted Server-Side Only)
+              </h2>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  const nextId = String.fromCharCode(
+                    65 + (form.signatories?.length || 0)
+                  );
+                  setForm({
+                    ...form,
+                    signatories: [
+                      ...(form.signatories || []),
+                      {
+                        id: nextId,
+                        name: "",
+                        designation: "",
+                        line3: "Authorized Signatory",
+                        line4: form.companyNameBody || "Tamizh Tech Private Limited",
+                        hasSignature: false,
+                        active: true,
+                      },
+                    ],
+                  });
+                }}
+              >
+                <Plus className="w-3.5 h-3.5 mr-1" /> Add Signatory
+              </Button>
+            </div>
+
+            <div className="space-y-3">
+              {(form.signatories || []).map((sig: any, idx: number) => (
+                <div key={sig.id} className="border rounded-lg p-3 space-y-2 bg-slate-50/70">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[#1F2A44]">
+                      Signatory {sig.id}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {sig.hasSignature ? (
+                        <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200">
+                          <CheckCircle2 className="w-3 h-3 mr-1" /> Signature Encrypted
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline">No Signature PNG</Badge>
+                      )}
+                      {idx > 1 && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            setForm({
+                              ...form,
+                              signatories: form.signatories.filter(
+                                (s: any) => s.id !== sig.id
+                              ),
+                            })
+                          }
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-red-500" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input
+                      placeholder="Name"
+                      value={sig.name}
+                      onChange={(e) => {
+                        const next = [...form.signatories];
+                        next[idx] = { ...sig, name: e.target.value };
+                        setForm({ ...form, signatories: next });
+                      }}
+                    />
+                    <Input
+                      placeholder="Designation"
+                      value={sig.designation}
+                      onChange={(e) => {
+                        const next = [...form.signatories];
+                        next[idx] = { ...sig, designation: e.target.value };
+                        setForm({ ...form, signatories: next });
+                      }}
+                    />
+                    <Input
+                      placeholder="Line 3"
+                      value={sig.line3}
+                      onChange={(e) => {
+                        const next = [...form.signatories];
+                        next[idx] = { ...sig, line3: e.target.value };
+                        setForm({ ...form, signatories: next });
+                      }}
+                    />
+                    <Input
+                      placeholder="Line 4"
+                      value={sig.line4}
+                      onChange={(e) => {
+                        const next = [...form.signatories];
+                        next[idx] = { ...sig, line4: e.target.value };
+                        setForm({ ...form, signatories: next });
+                      }}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex items-center gap-2">
+                      <Lock className="w-3.5 h-3.5 text-emerald-600" />
+                      <Input
+                        type="file"
+                        accept=".png,image/png"
+                        disabled={uploadingAsset === `SIGNATURE_${sig.id}`}
+                        onChange={(e) =>
+                          handleUploadAsset(
+                            "SIGNATURE",
+                            sig.id,
+                            e.target.files?.[0]
+                          )
+                        }
+                        className="max-w-xs bg-white"
+                      />
+                    </div>
+                    <label className="flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={sig.active !== false}
+                        onChange={(e) => {
+                          const next = [...form.signatories];
+                          next[idx] = { ...sig, active: e.target.checked };
+                          setForm({ ...form, signatories: next });
+                        }}
+                      />
+                      Active
+                    </label>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t">
+              {DOC_TYPES.map((dt) => (
+                <div key={dt.key}>
+                  <Label className="text-xs">Default Signatory — {dt.label}</Label>
+                  <select
+                    value={form.defaultSignatoryByType?.[dt.key] || "A"}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        defaultSignatoryByType: {
+                          ...(form.defaultSignatoryByType || {}),
+                          [dt.key]: e.target.value,
+                        },
+                      })
+                    }
+                    className="w-full h-9 rounded border bg-white px-2"
+                  >
+                    {(form.signatories || []).map((s: any) => (
+                      <option key={s.id} value={s.id}>
+                        {s.id}: {s.name}
+                      </option>
+                    ))}
+                    <option value="BOTH">BOTH (Side by Side)</option>
+                  </select>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 3. Email Dispatch Settings */}
+          <div className="bg-white border rounded-xl p-5 space-y-3">
+            <h2 className="font-semibold text-sm text-[#1F2A44]">
+              3. Email Settings (Manual Approval Dispatch Only)
+            </h2>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <Label className="text-xs">From Name</Label>
+                <Input
+                  value={form.emailSettings?.fromName || ""}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      emailSettings: {
+                        ...(form.emailSettings || {}),
+                        fromName: e.target.value,
+                      },
+                    })
+                  }
+                />
+              </div>
+              <div>
+                <Label className="text-xs">From Email</Label>
+                <Input
+                  value={form.emailSettings?.fromEmail || ""}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      emailSettings: {
+                        ...(form.emailSettings || {}),
+                        fromEmail: e.target.value,
+                      },
+                    })
+                  }
+                />
+              </div>
+              <div>
+                <Label className="text-xs">Reply-To</Label>
+                <Input
+                  value={form.emailSettings?.replyTo || ""}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      emailSettings: {
+                        ...(form.emailSettings || {}),
+                        replyTo: e.target.value,
+                      },
+                    })
+                  }
+                />
+              </div>
+              <div>
+                <Label className="text-xs">Default CC (Optional)</Label>
+                <Input
+                  placeholder="hr@tamizhtech.in"
+                  value={form.emailSettings?.defaultCc || ""}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      emailSettings: {
+                        ...(form.emailSettings || {}),
+                        defaultCc: e.target.value,
+                      },
+                    })
+                  }
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <Label className="text-xs">BCC to Office (Record Archive)</Label>
+                <Input
+                  value={form.emailSettings?.bccOffice || ""}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      emailSettings: {
+                        ...(form.emailSettings || {}),
+                        bccOffice: e.target.value,
+                      },
+                    })
+                  }
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 4. Body & Email Templates */}
+          <div className="bg-white border rounded-xl p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold text-sm text-[#1F2A44]">
+                4. Templates for {activeDocType}
+              </h2>
+              <div className="flex flex-wrap gap-1">
+                {DOC_TYPES.map((dt) => (
+                  <button
+                    key={dt.key}
+                    type="button"
+                    onClick={() => {
+                      setActiveDocType(dt.key);
+                      refreshPreview(form, dt.key, previewSignatory);
+                    }}
+                    className={`px-2 py-1 rounded text-[11px] font-medium ${
+                      activeDocType === dt.key
+                        ? "bg-[#1F2A44] text-white"
+                        : "bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {dt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid gap-2">
+              <Label className="text-xs">Document Title</Label>
+              <Input
+                value={tpl.title || ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    templates: {
+                      ...form.templates,
+                      [activeDocType]: { ...tpl, title: e.target.value },
+                    },
+                  })
+                }
+              />
+              <Label className="text-xs">Subject</Label>
+              <Input
+                value={tpl.subject || ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    templates: {
+                      ...form.templates,
+                      [activeDocType]: { ...tpl, subject: e.target.value },
+                    },
+                  })
+                }
+              />
+              <Label className="text-xs">Paragraph 1</Label>
+              <textarea
+                rows={3}
+                className="border rounded p-2"
+                value={tpl.para1 || ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    templates: {
+                      ...form.templates,
+                      [activeDocType]: { ...tpl, para1: e.target.value },
+                    },
+                  })
+                }
+              />
+              <Label className="text-xs">Paragraph 2</Label>
+              <textarea
+                rows={3}
+                className="border rounded p-2"
+                value={tpl.para2 || ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    templates: {
+                      ...form.templates,
+                      [activeDocType]: { ...tpl, para2: e.target.value },
+                    },
+                  })
+                }
+              />
+              <Label className="text-xs">Confidentiality / IP Clause</Label>
+              <textarea
+                rows={2}
+                className="border rounded p-2"
+                value={tpl.confidentialityLine || ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    templates: {
+                      ...form.templates,
+                      [activeDocType]: {
+                        ...tpl,
+                        confidentialityLine: e.target.value,
+                      },
+                    },
+                  })
+                }
+              />
+              <Label className="text-xs">Note / Acceptance Line</Label>
+              <textarea
+                rows={2}
+                className="border rounded p-2"
+                value={tpl.noteLine || ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    templates: {
+                      ...form.templates,
+                      [activeDocType]: { ...tpl, noteLine: e.target.value },
+                    },
+                  })
+                }
+              />
+              <Label className="text-xs">Default Email Subject</Label>
+              <Input
+                value={emailTpl.subject || ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    emailTemplates: {
+                      ...form.emailTemplates,
+                      [activeDocType]: { ...emailTpl, subject: e.target.value },
+                    },
+                  })
+                }
+              />
+              <Label className="text-xs">Default Email Body</Label>
+              <textarea
+                rows={4}
+                className="border rounded p-2"
+                value={emailTpl.body || ""}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    emailTemplates: {
+                      ...form.emailTemplates,
+                      [activeDocType]: { ...emailTpl, body: e.target.value },
+                    },
+                  })
+                }
+              />
+            </div>
+
+            <Button
+              type="submit"
+              disabled={saving}
+              className="w-full bg-[#E87722] hover:bg-[#d66917] text-white"
+            >
+              {saving ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4 mr-2" />
+              )}
+              Save All Letterhead, Signatory &amp; Email Settings
+            </Button>
+          </div>
+        </form>
+
+        {/* Right Live Preview */}
+        <div className="xl:col-span-6">
+          <div className="bg-white border rounded-xl p-4 sticky top-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-semibold text-sm text-[#1F2A44]">
+                  Live Draft Preview ({activeDocType})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Shows [Signature applied on approval] in draft preview; encrypted images apply on approval only
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={previewSignatory}
+                  onChange={(e) => {
+                    setPreviewSignatory(e.target.value);
+                    refreshPreview(form, activeDocType, e.target.value);
+                  }}
+                  className="border rounded px-2 py-1 text-xs bg-white"
+                >
+                  <option value="A">Signatory A</option>
+                  <option value="B">Signatory B</option>
+                  <option value="BOTH">Both Signatories</option>
+                </select>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => refreshPreview(form, activeDocType, previewSignatory)}
+                >
+                  Refresh
+                </Button>
+              </div>
+            </div>
+
+            {previewUrl && (
+              <iframe
+                src={previewUrl}
+                title="Live A4 Letterhead Preview"
+                className="w-full h-[780px] rounded-lg border bg-slate-100"
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

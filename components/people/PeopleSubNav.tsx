@@ -3,13 +3,15 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Users, Upload, GitMerge, QrCode, RefreshCw, Briefcase, Cpu } from "lucide-react";
+import { Users, Upload, GitMerge, QrCode, RefreshCw, Briefcase, Cpu, Stamp, FileCheck2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { label: "People Registry", href: "/people", icon: Users, exact: false, matchPrefix: "/people/registry" },
   { label: "Internships", href: "/people/internships", icon: Briefcase, exact: false, matchPrefix: "/people/internships" },
   { label: "Robotics Club", href: "/people/club", icon: Cpu, exact: false, matchPrefix: "/people/club" },
+  { label: "Letters & Certificates", href: "/people/letters", icon: FileCheck2, exact: false, matchPrefix: "/people/letters" },
+  { label: "Letterhead & Email", href: "/people/letterhead", icon: Stamp, exact: true },
   { label: "Website Sync", href: "/people/ingestion", icon: RefreshCw, exact: true },
   { label: "Bulk Import", href: "/people/import", icon: Upload, exact: true },
   { label: "Review Duplicates", href: "/people/duplicates", icon: GitMerge, exact: true },

@@ -31,6 +31,8 @@ import {
 } from "@/lib/people/validation";
 
 const TRACKED_HISTORY_FIELDS = [
+  "salutation",
+  "pronoun",
   "name",
   "gender",
   "dob",
@@ -102,6 +104,8 @@ function sanitizeProfileForView(doc: any, decryptSensitive = true) {
     id: doc._id.toString(),
     personNo: doc.personNo,
     isDraft: Boolean(doc.isDraft),
+    salutation: doc.salutation || null,
+    pronoun: doc.pronoun || null,
     name: doc.name,
     photoKey: doc.photoKey || null,
     gender: doc.gender || null,
@@ -443,6 +447,8 @@ export async function createPersonProfile(
   const docToInsert: Record<string, any> = {
     personNo,
     isDraft: Boolean(parsed.isDraft),
+    salutation: parsed.salutation?.trim() || null,
+    pronoun: parsed.pronoun || null,
     name: parsed.name.trim(),
     photoKey: parsed.photoKey || null,
     gender: parsed.gender || null,
@@ -707,6 +713,8 @@ export async function updatePersonProfile(
 
   const simpleFields = [
     "isDraft",
+    "salutation",
+    "pronoun",
     "name",
     "photoKey",
     "gender",

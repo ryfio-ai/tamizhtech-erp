@@ -22,6 +22,13 @@ export async function GET(
       );
     }
 
+    if (doc.meta.category === "LETTER_SIGNATURE") {
+      return NextResponse.json(
+        { success: false, error: "Signatory images are restricted to server-side PDF composition only." },
+        { status: 403 }
+      );
+    }
+
     await logPeopleAccessView({
       userId: auth.context.userId,
       action: "PEOPLE_DOCUMENT_VIEW",

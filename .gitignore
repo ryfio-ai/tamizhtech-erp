@@ -27,6 +27,8 @@ uploads/
 !app/api/v2/people/public/uploads/
 private_uploads/
 scratch/
+public/sathish sign.png
+public/*sign*.png
 
 # Test & Debug
 coverage/

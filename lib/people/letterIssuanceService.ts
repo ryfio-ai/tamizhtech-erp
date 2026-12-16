@@ -11,7 +11,10 @@ import { logPeopleAudit } from "@/lib/people/auth";
 import { ensurePeopleIndexes } from "@/lib/people/indexes";
 import { encryptSensitiveBuffer } from "@/lib/people/crypto";
 import { allocatePeopleSequence } from "@/lib/people/sequences";
-import { readEncryptedPeopleDocument } from "@/lib/people/storage";
+import {
+  getLocalPeopleUploadDir,
+  readEncryptedPeopleDocument,
+} from "@/lib/people/storage";
 import { getInternshipApplicationById } from "@/lib/people/internshipService";
 import {
   DEFAULT_PREFIX_BY_TYPE,
@@ -829,12 +832,12 @@ async function saveEncryptedIssuedPdf(params: {
       });
       storageLocation = "vercel_blob";
     } catch {
-      const dir = path.join(process.cwd(), "private_uploads", "people");
+      const dir = getLocalPeopleUploadDir();
       await fs.mkdir(dir, { recursive: true });
       await fs.writeFile(path.join(dir, storageKey), encrypted);
     }
   } else {
-    const dir = path.join(process.cwd(), "private_uploads", "people");
+    const dir = getLocalPeopleUploadDir();
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, storageKey), encrypted);
   }

@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 
-const envPath = path.join(process.cwd(), ".env");
+const envPath = path.resolve(process.cwd(), process.env.DOTENV_PATH || ".env");
 if (fs.existsSync(envPath)) {
   const raw = fs.readFileSync(envPath, "utf8");
   for (const line of raw.split(/\r?\n/)) {

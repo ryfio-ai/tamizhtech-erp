@@ -7,7 +7,11 @@ import { PEOPLE_COLLECTIONS } from "@/lib/people/config";
 import { logPeopleAudit } from "@/lib/people/auth";
 import { ensurePeopleIndexes } from "@/lib/people/indexes";
 import { encryptSensitiveBuffer } from "@/lib/people/crypto";
-import { readEncryptedPeopleDocument, saveEncryptedPeopleDocument } from "@/lib/people/storage";
+import {
+  getLocalPeopleUploadDir,
+  readEncryptedPeopleDocument,
+  saveEncryptedPeopleDocument,
+} from "@/lib/people/storage";
 import { getServerLogoDataUri } from "@/lib/serverLogo";
 
 export const LETTER_DOCUMENT_TYPES = [
@@ -543,12 +547,12 @@ export async function saveLetterAsset(params: {
           });
           storageLocation = "vercel_blob";
         } catch {
-          const dir = path.join(process.cwd(), "private_uploads", "people");
+          const dir = getLocalPeopleUploadDir();
           await fs.mkdir(dir, { recursive: true });
           await fs.writeFile(path.join(dir, keyName), encrypted);
         }
       } else {
-        const dir = path.join(process.cwd(), "private_uploads", "people");
+        const dir = getLocalPeopleUploadDir();
         await fs.mkdir(dir, { recursive: true });
         await fs.writeFile(path.join(dir, keyName), encrypted);
       }

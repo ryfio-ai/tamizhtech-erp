@@ -25,11 +25,12 @@ export const ALLOWED_PEOPLE_EXTENSIONS = new Set([
   ".png",
 ]);
 
-const LOCAL_PEOPLE_UPLOAD_DIR = path.join(
-  process.cwd(),
-  "private_uploads",
-  "people"
-);
+export function getLocalPeopleUploadDir(): string {
+  const override = process.env.PEOPLE_LOCAL_UPLOAD_DIR?.trim();
+  return override
+    ? path.resolve(override)
+    : path.join(process.cwd(), "private_uploads", "people");
+}
 
 export interface StoredPeopleDocument {
   storageKey: string;
@@ -101,18 +102,14 @@ export async function saveEncryptedPeopleDocument(params: {
       storageLocation = "vercel_blob";
     } catch (err) {
       console.warn("[PeopleStorage] Blob upload failed, falling back to local:", err);
-      await fs.mkdir(LOCAL_PEOPLE_UPLOAD_DIR, { recursive: true });
-      await fs.writeFile(
-        path.join(LOCAL_PEOPLE_UPLOAD_DIR, storageKey),
-        encryptedBuffer
-      );
+      const localDir = getLocalPeopleUploadDir();
+      await fs.mkdir(localDir, { recursive: true });
+      await fs.writeFile(path.join(localDir, storageKey), encryptedBuffer);
     }
   } else {
-    await fs.mkdir(LOCAL_PEOPLE_UPLOAD_DIR, { recursive: true });
-    await fs.writeFile(
-      path.join(LOCAL_PEOPLE_UPLOAD_DIR, storageKey),
-      encryptedBuffer
-    );
+    const localDir = getLocalPeopleUploadDir();
+    await fs.mkdir(localDir, { recursive: true });
+    await fs.writeFile(path.join(localDir, storageKey), encryptedBuffer);
   }
 
   const doc: StoredPeopleDocument & {
@@ -179,7 +176,7 @@ export async function readEncryptedPeopleDocument(
 
   if (!rawBuffer) {
     try {
-      rawBuffer = await fs.readFile(path.join(LOCAL_PEOPLE_UPLOAD_DIR, storageKey));
+      rawBuffer = await fs.readFile(path.join(getLocalPeopleUploadDir(), storageKey));
     } catch {
       return null;
     }
@@ -213,7 +210,7 @@ export async function deleteEncryptedPeopleDocument(
   }
 
   try {
-    await fs.unlink(path.join(LOCAL_PEOPLE_UPLOAD_DIR, storageKey));
+    await fs.unlink(path.join(getLocalPeopleUploadDir(), storageKey));
   } catch {
     // Ignore if local file doesn't exist
   }

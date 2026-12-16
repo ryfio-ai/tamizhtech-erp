@@ -1,3 +1,6 @@
+import fs from "fs/promises";
+import path from "path";
+import crypto from "crypto";
 import { sendEmail, resend } from "@/lib/mail";
 import { getMongoDb } from "@/lib/mongodb";
 import { PEOPLE_COLLECTIONS } from "@/lib/people/config";
@@ -5,6 +8,79 @@ import {
   LetterDocumentType,
   LetterSettingsRecord,
 } from "@/lib/people/letterSettingsService";
+
+export function getPeopleMailCaptureDir(): string | null {
+  const raw = process.env.PEOPLE_MAIL_CAPTURE_DIR?.trim();
+  if (!raw) return null;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "SECURITY BLOCK: PEOPLE_MAIL_CAPTURE_DIR must NEVER be set when NODE_ENV=production."
+    );
+  }
+  return path.resolve(raw);
+}
+
+// Fail fast at startup if misconfigured in production
+getPeopleMailCaptureDir();
+
+export async function writeCapturedLetterEmail(params: {
+  captureDir: string;
+  letterId: string;
+  letterNo: string;
+  from: string;
+  replyTo: string;
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  subject: string;
+  html: string;
+  text: string;
+  pdfFileName: string;
+  pdfBuffer: Buffer;
+}): Promise<{ jsonPath: string; pdfPath: string; messageId: string }> {
+  await fs.mkdir(params.captureDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const safeNo = (params.letterNo || "LETTER").replace(/[^a-zA-Z0-9_-]/g, "_");
+  const uniq = crypto.randomBytes(4).toString("hex");
+  const baseName = `${stamp}_${safeNo}_${uniq}`;
+
+  const safePdfName = path
+    .basename(params.pdfFileName || `${safeNo}.pdf`)
+    .replace(/[^a-zA-Z0-9._-]/g, "_");
+  const pdfDiskName = `${baseName}_${safePdfName}`;
+  const pdfPath = path.join(params.captureDir, pdfDiskName);
+  const jsonPath = path.join(params.captureDir, `${baseName}.json`);
+
+  await fs.writeFile(pdfPath, params.pdfBuffer);
+
+  const messageId = `captured_${baseName}`;
+  const payload = {
+    capturedAt: new Date().toISOString(),
+    messageId,
+    letterId: params.letterId,
+    letterNo: params.letterNo,
+    from: params.from,
+    replyTo: params.replyTo,
+    to: params.to,
+    cc: params.cc,
+    bcc: params.bcc,
+    subject: params.subject,
+    html: params.html,
+    text: params.text,
+    attachments: [
+      {
+        filename: params.pdfFileName,
+        contentType: "application/pdf",
+        sizeBytes: params.pdfBuffer.length,
+        sha256: crypto.createHash("sha256").update(params.pdfBuffer).digest("hex"),
+        savedPath: pdfPath,
+      },
+    ],
+  };
+
+  await fs.writeFile(jsonPath, JSON.stringify(payload, null, 2), "utf8");
+  return { jsonPath, pdfPath, messageId };
+}
 
 function escapeHtml(text: string): string {
   return String(text || "")
@@ -139,8 +215,29 @@ export async function dispatchIssuedLetterEmail(params: {
   let messageId: string | null = null;
   let errorMsg: string | undefined;
 
+  const captureDir = getPeopleMailCaptureDir();
+
   try {
-    if (ccList.length === 0 && bccList.length === 0) {
+    if (captureDir) {
+      // Test capture mode: covers BOTH single-recipient and cc/bcc flows without ever calling Resend
+      const captured = await writeCapturedLetterEmail({
+        captureDir,
+        letterId: params.letterId,
+        letterNo: params.letterNo,
+        from: fromHeader,
+        replyTo,
+        to: toList,
+        cc: ccList,
+        bcc: bccList,
+        subject: params.subject,
+        html,
+        text: params.bodyText,
+        pdfFileName: params.pdfFileName,
+        pdfBuffer: params.pdfBuffer,
+      });
+      success = true;
+      messageId = captured.messageId;
+    } else if (ccList.length === 0 && bccList.length === 0) {
       const res = await sendEmail({
         from: fromHeader,
         to: toList,

@@ -28,7 +28,11 @@ import {
   interpolateLetterTemplate,
 } from "../../lib/people/rasterPdfEngine";
 import { hashPdf20R6 } from "../../lib/people/pdfSecurity";
-import { buildLetterEmailDraftContent } from "../../lib/people/letterEmailService";
+import {
+  buildLetterEmailDraftContent,
+  getPeopleMailCaptureDir,
+  writeCapturedLetterEmail,
+} from "../../lib/people/letterEmailService";
 import { encryptSensitiveBuffer, decryptSensitiveBuffer } from "../../lib/people/crypto";
 import { getServerLogoDataUri } from "../../lib/serverLogo";
 
@@ -331,6 +335,60 @@ async function runTests() {
     assert(src.includes("requirePeopleAccess("), `Missing requirePeopleAccess in ${norm}`);
   }
   console.log(`[PASS] Route guards (${allRoutes.length}), minor CC, verify non-PII, and security checks passed`);
+
+  // 9. PEOPLE_MAIL_CAPTURE_DIR test capture mode & production safety block
+  const os = require("os");
+  const prevCapture = process.env.PEOPLE_MAIL_CAPTURE_DIR;
+  const prevNodeEnv = (process.env as any).NODE_ENV;
+  const tmpCapDir = fs.mkdtempSync(path.join(os.tmpdir(), "ttpl-mail-cap-"));
+  try {
+    process.env.PEOPLE_MAIL_CAPTURE_DIR = tmpCapDir;
+    (process.env as any).NODE_ENV = "production";
+    let prodBlocked = false;
+    try {
+      getPeopleMailCaptureDir();
+    } catch {
+      prodBlocked = true;
+    }
+    assert.strictEqual(prodBlocked, true, "PEOPLE_MAIL_CAPTURE_DIR must throw in NODE_ENV=production");
+
+    (process.env as any).NODE_ENV = "test";
+    const resolvedDir = getPeopleMailCaptureDir();
+    assert.strictEqual(resolvedDir, path.resolve(tmpCapDir));
+
+    const cap = await writeCapturedLetterEmail({
+      captureDir: tmpCapDir,
+      letterId: "ltr_test_01",
+      letterNo: "TTPL/INT/2026/0099",
+      from: "Tamizh Tech Private Limited <office@tamizhtech.in>",
+      replyTo: "office@tamizhtech.in",
+      to: ["candidate@example.com"],
+      cc: ["guardian@example.com"],
+      bcc: ["office@tamizhtech.in"],
+      subject: "Test Offer Capture",
+      html: "<p>Hello</p>",
+      text: "Hello",
+      pdfFileName: "TTPL-INT-2026-0099.pdf",
+      pdfBuffer: locked.pdfBuffer,
+    });
+    assert(fs.existsSync(cap.jsonPath), "Captured .json file missing");
+    assert(fs.existsSync(cap.pdfPath), "Captured .pdf file missing");
+    const capJson = JSON.parse(fs.readFileSync(cap.jsonPath, "utf8"));
+    assert.deepStrictEqual(capJson.to, ["candidate@example.com"]);
+    assert.deepStrictEqual(capJson.cc, ["guardian@example.com"]);
+    assert.deepStrictEqual(capJson.bcc, ["office@tamizhtech.in"]);
+    assert.strictEqual(capJson.subject, "Test Offer Capture");
+    assert.strictEqual(capJson.text, "Hello");
+    assert.strictEqual(capJson.attachments.length, 1);
+    assert(fs.readFileSync(cap.pdfPath).equals(locked.pdfBuffer), "Captured PDF bytes mismatch");
+    console.log("[PASS] PEOPLE_MAIL_CAPTURE_DIR writes JSON + PDF & refuses NODE_ENV=production");
+  } finally {
+    if (prevCapture === undefined) delete process.env.PEOPLE_MAIL_CAPTURE_DIR;
+    else process.env.PEOPLE_MAIL_CAPTURE_DIR = prevCapture;
+    if (prevNodeEnv === undefined) delete (process.env as any).NODE_ENV;
+    else (process.env as any).NODE_ENV = prevNodeEnv;
+    fs.rmSync(tmpCapDir, { recursive: true, force: true });
+  }
 
   void DEFAULT_EMAIL_TEMPLATES;
   console.log("\nAll Letters & Certificates tests PASSED.");

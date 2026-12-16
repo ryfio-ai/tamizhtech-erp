@@ -192,7 +192,19 @@ async function runTests() {
   assert(bonafidePdfBuf.length > 5000, "Bonafide letter PDF must render non-empty bytes");
   console.log("PASS: Offer & Bonafide 300 DPI flattened PDFs render cleanly with zero bank details");
 
-  // 5. Route guard coverage across ALL /api/v2/people/* routes (Phases 1-3)
+  // 5. Ensure no "use client" People pages import runtime symbols from server-only service modules
+  for (const pageFile of [
+    path.join(process.cwd(), "app/people/internships/page.tsx"),
+    path.join(process.cwd(), "app/people/internships/[id]/page.tsx"),
+    path.join(process.cwd(), "app/people/letters/page.tsx"),
+    path.join(process.cwd(), "app/people/letterhead/page.tsx"),
+  ]) {
+    const src = fs.readFileSync(pageFile, "utf-8");
+    const nonTypeServiceImport = src.match(/^\s*import\s+(?!type\b).*from\s+["']@\/lib\/people\/.*Service["']/m);
+    assert(!nonTypeServiceImport, `Client page ${pageFile} must not import runtime values from server *Service module`);
+  }
+
+  // 6. Route guard coverage across ALL /api/v2/people/* routes (Phases 1-3)
   const apiRoot = path.join(process.cwd(), "app", "api", "v2", "people");
   const routeFiles = walkRoutes(apiRoot);
   for (const filePath of routeFiles) {

@@ -26,7 +26,7 @@ import {
   Plus,
   Search,
 } from "lucide-react";
-import { INTERNSHIP_STAGES } from "@/lib/people/internshipService";
+import { INTERNSHIP_STAGES } from "@/lib/people/config";
 
 type TabKey = "PIPELINE" | "PROGRAMS" | "ATTENDANCE" | "STIPENDS";
 

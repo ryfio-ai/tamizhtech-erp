@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { getMongoDb } from "@/lib/mongodb";
 import prisma from "@/lib/prisma";
-import { PEOPLE_COLLECTIONS } from "@/lib/people/config";
+import { PEOPLE_COLLECTIONS, INTERNSHIP_STAGES, type InternshipStage } from "@/lib/people/config";
 import { logPeopleAudit } from "@/lib/people/auth";
 import { decryptSensitiveText, maskBankAccount } from "@/lib/people/crypto";
 import { ensurePeopleIndexes } from "@/lib/people/indexes";
@@ -9,19 +9,7 @@ import { allocatePeopleSequence } from "@/lib/people/sequences";
 import { ensureSeededInternshipPrograms } from "@/lib/people/internshipPrograms";
 import { roundMoney } from "@/lib/money";
 
-export const INTERNSHIP_STAGES = [
-  "APPLIED",
-  "SHORTLISTED",
-  "INTERVIEW",
-  "SELECTED",
-  "OFFERED",
-  "JOINED",
-  "COMPLETED",
-  "DROPPED",
-  "REJECTED",
-] as const;
-
-export type InternshipStage = (typeof INTERNSHIP_STAGES)[number];
+export { INTERNSHIP_STAGES, type InternshipStage };
 
 export interface EvaluationRubricInput {
   technical: number; // 0-25

@@ -80,6 +80,20 @@ export type SkillLevel = (typeof SKILL_LEVELS)[number];
 
 export const DPDP_POLICY_VERSION = "DPDP-2023-V1.0";
 
+export const INTERNSHIP_STAGES = [
+  "APPLIED",
+  "SHORTLISTED",
+  "INTERVIEW",
+  "SELECTED",
+  "OFFERED",
+  "JOINED",
+  "COMPLETED",
+  "DROPPED",
+  "REJECTED",
+] as const;
+
+export type InternshipStage = (typeof INTERNSHIP_STAGES)[number];
+
 export function isPeopleModuleEnabled(): boolean {
   return process.env.PEOPLE_MODULE_ENABLED === "true";
 }

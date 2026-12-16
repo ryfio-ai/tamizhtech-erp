@@ -13,8 +13,37 @@ const { PNG } = require("pngjs");
 
 export const DPI_300_WIDTH = 2480; // 8.267 in * 300 DPI
 export const DPI_300_HEIGHT = 3508; // 11.693 in * 300 DPI
+export const MM_TO_PX_300 = 300 / 25.4;
+export const SIG_BOX_WIDTH_PX = Math.round(55 * MM_TO_PX_300); // 650 px (55 mm)
+export const SIG_BOX_HEIGHT_PX = Math.round(18 * MM_TO_PX_300); // 213 px (18 mm)
+export const SIG_NAME_GAP_PX = Math.round(2 * MM_TO_PX_300); // 24 px (~2 mm)
+export const SIG_RIGHT_COL_START_PX = Math.round(85 * MM_TO_PX_300); // 1004 px (~85 mm)
 const A4_PT_WIDTH = 595.28;
 const A4_PT_HEIGHT = 841.89;
+
+/**
+ * Computes aspect-preserving scaled size that fits inside `(boxW, boxH)`
+ * and aligns to the BOTTOM-LEFT of the box so signatures share one baseline.
+ */
+export function fitImageInFixedBox(
+  trimmedW: number,
+  trimmedH: number,
+  boxW = SIG_BOX_WIDTH_PX,
+  boxH = SIG_BOX_HEIGHT_PX
+): { drawnW: number; drawnH: number; offsetX: number; offsetY: number } {
+  if (trimmedW <= 0 || trimmedH <= 0) {
+    return { drawnW: 0, drawnH: 0, offsetX: 0, offsetY: boxH };
+  }
+  const scale = Math.min(boxW / trimmedW, boxH / trimmedH);
+  const drawnW = Math.min(boxW, Math.max(1, Math.round(trimmedW * scale)));
+  const drawnH = Math.min(boxH, Math.max(1, Math.round(trimmedH * scale)));
+  return {
+    drawnW,
+    drawnH,
+    offsetX: 0,
+    offsetY: boxH - drawnH,
+  };
+}
 
 export interface SalaryBreakupRow {
   component: string;
@@ -450,7 +479,8 @@ class RasterCanvas {
     targetH?: number,
     opacity = 1,
     nearestNeighbor = false,
-    trimAlpha = false
+    trimAlpha = false,
+    fitMode: "stretch" | "bottomLeft" = "stretch"
   ): { drawnW: number; drawnH: number } {
     let rawBuf: Buffer;
     if (typeof dataUriOrBuf === "string") {
@@ -492,11 +522,23 @@ class RasterCanvas {
       }
     }
 
-    const dw = Math.max(1, Math.round(targetW));
-    const dh = targetH ? Math.max(1, Math.round(targetH)) : Math.max(1, Math.round((dw * sh) / sw));
+    let dw: number;
+    let dh: number;
+    let ix0: number;
+    let iy0: number;
 
-    const ix0 = Math.round(dx);
-    const iy0 = Math.round(dy);
+    if (fitMode === "bottomLeft" && targetH) {
+      const fit = fitImageInFixedBox(sw, sh, targetW, targetH);
+      dw = fit.drawnW;
+      dh = fit.drawnH;
+      ix0 = Math.round(dx + fit.offsetX);
+      iy0 = Math.round(dy + fit.offsetY);
+    } else {
+      dw = Math.max(1, Math.round(targetW));
+      dh = targetH ? Math.max(1, Math.round(targetH)) : Math.max(1, Math.round((dw * sh) / sw));
+      ix0 = Math.round(dx);
+      iy0 = Math.round(dy);
+    }
 
     for (let py = 0; py < dh; py++) {
       const dstY = iy0 + py;
@@ -994,7 +1036,7 @@ function drawFooter(
   );
 }
 
-function renderPagesToRgbBuffers(props: OfficialLetterPdfProps): Uint8Array[] {
+export function renderPagesToRgbBuffers(props: OfficialLetterPdfProps): Uint8Array[] {
   const {
     documentType,
     letterNo,
@@ -1318,46 +1360,56 @@ function renderPagesToRgbBuffers(props: OfficialLetterPdfProps): Uint8Array[] {
 
   // ─── Signatories (~14 mm after last paragraph) & Bottom-Right QR Block ─────
   const footerRuleY = 3215;
-  const sigPxWidth = 531; // ~45 mm at 300 DPI (natural aspect ratio preserved)
-  const sigGap = 65;
-  const sigToNameGapPx = 24; // ~2 mm gap below signature image
+  const sigBoxW = SIG_BOX_WIDTH_PX; // 650 px (55 mm)
+  const sigBoxH = SIG_BOX_HEIGHT_PX; // 213 px (18 mm)
+  const sigToNameGapPx = SIG_NAME_GAP_PX; // 24 px (~2 mm below box bottom)
   const nameAscenderPx = 29;
   const isBoth = signatories.length > 1;
+  // Equal side-by-side columns: left at margin, right starting at ~85 mm; clears bottom-right QR
+  const sigColXs = isBoth ? [marginL, SIG_RIGHT_COL_START_PX] : [marginL];
 
-  // Estimate block height so we only clamp against colliding with footer
-  const sigStartY = Math.min(y + 125, footerRuleY - 390);
+  // Fixed Y for box & name baseline shared across every signatory block
+  const sigStartY = Math.min(y + 125, footerRuleY - 430);
+  const sigBoxTopY = sigStartY + 24;
+  const sigBoxBottomY = sigBoxTopY + sigBoxH;
+  const sigNameBaseY = sigBoxBottomY + sigToNameGapPx + nameAscenderPx;
 
   for (let si = 0; si < signatories.length; si++) {
     const sig = signatories[si];
-    const sigColX = marginL + si * (isBoth ? sigPxWidth + sigGap : 0);
-    let sy = sigStartY;
+    const sigColX = sigColXs[si] ?? marginL + si * (SIG_RIGHT_COL_START_PX - marginL);
 
     if (si === 0) {
-      p1.drawText("Yours sincerely,", sigColX, sy, 38, COL_BODY, false);
+      p1.drawText("Yours sincerely,", sigColX, sigStartY, 38, COL_BODY, false);
     }
-    sy += 24;
 
     if (isDraft) {
-      p1.fillRect(sigColX, sy, 480, 120, COL_DRAFT_BG);
-      p1.strokeRect(sigColX, sy, 480, 120, 2, [203, 213, 225]);
-      p1.drawText("[Signature applied on approval]", sigColX + 24, sy + 70, 29, [100, 116, 139], false);
-      sy += 120 + sigToNameGapPx + nameAscenderPx;
+      p1.fillRect(sigColX, sigBoxTopY, sigBoxW, sigBoxH, COL_DRAFT_BG);
+      p1.strokeRect(sigColX, sigBoxTopY, sigBoxW, sigBoxH, 2, [203, 213, 225]);
+      const draftLabel = "[Signature applied on approval]";
+      const dlW = p1.measureText(draftLabel, 29, false);
+      p1.drawText(
+        draftLabel,
+        sigColX + Math.max(16, Math.round((sigBoxW - dlW) / 2)),
+        sigBoxTopY + Math.round(sigBoxH / 2) + 10,
+        29,
+        [100, 116, 139],
+        false
+      );
     } else if (sig.signatureDataUri) {
-      const drawn = p1.drawPngImage(
+      p1.drawPngImage(
         sig.signatureDataUri,
         sigColX,
-        sy,
-        sigPxWidth,
-        undefined,
+        sigBoxTopY,
+        sigBoxW,
+        sigBoxH,
         1,
         false,
-        true
+        true,
+        "bottomLeft"
       );
-      sy += drawn.drawnH + sigToNameGapPx + nameAscenderPx;
-    } else {
-      sy += 110 + sigToNameGapPx + nameAscenderPx;
     }
 
+    let sy = sigNameBaseY;
     p1.drawText(sig.name, sigColX, sy, 39, COL_NAVY, true);
     sy += 42;
     p1.drawText(sig.designation, sigColX, sy, 33, COL_BODY, false);

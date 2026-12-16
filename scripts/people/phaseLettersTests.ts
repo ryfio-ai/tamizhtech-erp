@@ -23,9 +23,16 @@ import {
   validateLetterReadiness,
 } from "../../lib/people/letterIssuanceService";
 import {
+  DPI_300_WIDTH,
+  DPI_300_HEIGHT,
+  SIG_BOX_WIDTH_PX,
+  SIG_BOX_HEIGHT_PX,
+  SIG_RIGHT_COL_START_PX,
   buildFlattenedImageOnlyPdf,
+  fitImageInFixedBox,
   indefiniteArticle,
   interpolateLetterTemplate,
+  renderPagesToRgbBuffers,
   renderRichTextJoinedString,
 } from "../../lib/people/rasterPdfEngine";
 import { hashPdf20R6 } from "../../lib/people/pdfSecurity";
@@ -172,12 +179,12 @@ async function runTests() {
     path.join(process.cwd(), "lib/people/rasterPdfEngine.ts"),
     "utf-8"
   );
-  assert(rasterSrc.includes("const sigPxWidth = 531"), "Signature width must be ~45mm (531px at 300 DPI)");
+  assert(SIG_BOX_WIDTH_PX === 650 && SIG_BOX_HEIGHT_PX === 213, "Fixed signature box must be 55x18mm (650x213px at 300 DPI)");
   assert(!rasterSrc.includes("Math.min(drawn.drawnH"), "Signature height must not be capped below drawnH");
   assert(rasterSrc.includes("The Principal / Head of the Department"), "Bonafide must address Principal/HOD");
   assert(rasterSrc.includes("Dear Sir/Madam,"), "Bonafide must use Dear Sir/Madam,");
   assert(rasterSrc.includes("This document is valid only when verified at"), "Footer validity wording required");
-  console.log("[PASS] Distinct signatory image hashes & 45 mm aspect-preserving sizing verified");
+  console.log("[PASS] Distinct signatory image hashes & 55x18 mm fixed-box bottom-left fit verified");
 
   // 6. Signature keys & image security + zero auto-email + retired old routes
   const mockedRaw = {
@@ -439,6 +446,99 @@ async function runTests() {
     else (process.env as any).NODE_ENV = prevNodeEnv;
     fs.rmSync(tmpCapDir, { recursive: true, force: true });
   }
+
+  // 10. Fixed 55mm x 18mm signature box & aligned BOTH-signatory baseline test (wide/short vs tall/narrow)
+  const makeSolidPngDataUri = (w: number, h: number, pad = 20, rgb: [number, number, number] = [20, 40, 120]) => {
+    const png = new PNG({ width: w + pad * 2, height: h + pad * 2 });
+    png.data.fill(0);
+    for (let y = pad; y < pad + h; y++) {
+      for (let x = pad; x < pad + w; x++) {
+        const i = (y * png.width + x) * 4;
+        png.data[i] = rgb[0];
+        png.data[i + 1] = rgb[1];
+        png.data[i + 2] = rgb[2];
+        png.data[i + 3] = 255;
+      }
+    }
+    return `data:image/png;base64,${PNG.sync.write(png).toString("base64")}`;
+  };
+
+  // Pure fit math check: wide/short (600x40) & tall/narrow (40x400) never exceed 55mm x 18mm box
+  const fitWide = fitImageInFixedBox(600, 40);
+  const fitTall = fitImageInFixedBox(40, 400);
+  assert(fitWide.drawnW === SIG_BOX_WIDTH_PX && fitWide.drawnH <= SIG_BOX_HEIGHT_PX);
+  assert(fitTall.drawnH === SIG_BOX_HEIGHT_PX && fitTall.drawnW <= SIG_BOX_WIDTH_PX);
+  assert.strictEqual(fitWide.offsetY + fitWide.drawnH, SIG_BOX_HEIGHT_PX);
+  assert.strictEqual(fitTall.offsetY + fitTall.drawnH, SIG_BOX_HEIGHT_PX);
+
+  // Use unique vivid color [220, 10, 10] for signature strokes so pixel scan distinguishes them cleanly from text/background
+  const wideShortSig = makeSolidPngDataUri(500, 50, 25, [220, 10, 10]);
+  const tallNarrowSig = makeSolidPngDataUri(50, 350, 25, [220, 10, 10]);
+  const bothRgb = renderPagesToRgbBuffers({
+    ...sampleProps,
+    isDraft: false,
+    signatories: [
+      {
+        id: "A",
+        name: "Tamizharasan K",
+        designation: "Founder & Managing Director",
+        line3: "Tamizh Tech Private Limited",
+        line4: "Coimbatore",
+        signatureDataUri: wideShortSig,
+      },
+      {
+        id: "B",
+        name: "Sathish Kumar P",
+        designation: "Co-Founder & CTO",
+        line3: "Tamizh Tech Private Limited",
+        line4: "Coimbatore",
+        signatureDataUri: tallNarrowSig,
+      },
+    ],
+  })[0];
+
+  // Locate rendered red signature bounding boxes & dark navy printed name Y in both columns
+  const scanSignatureAndName = (xStart: number, xEnd: number) => {
+    let sigMinX = DPI_300_WIDTH, sigMaxX = -1, sigMinY = DPI_300_HEIGHT, sigMaxY = -1;
+    let nameMinY = DPI_300_HEIGHT;
+    for (let py = 2400; py < 3200; py++) {
+      for (let px = xStart; px < xEnd; px++) {
+        const idx = (py * DPI_300_WIDTH + px) * 3;
+        const r = bothRgb[idx], g = bothRgb[idx + 1], b = bothRgb[idx + 2];
+        // Vivid red signature pixels
+        if (r > 180 && g < 60 && b < 60) {
+          if (px < sigMinX) sigMinX = px;
+          if (px > sigMaxX) sigMaxX = px;
+          if (py < sigMinY) sigMinY = py;
+          if (py > sigMaxY) sigMaxY = py;
+        }
+      }
+    }
+    // Scan dark navy name glyph top row strictly below sigMaxY + 10
+    for (let py = sigMaxY + 10; py < sigMaxY + 120; py++) {
+      for (let px = xStart; px < xEnd; px++) {
+        const idx = (py * DPI_300_WIDTH + px) * 3;
+        const r = bothRgb[idx], g = bothRgb[idx + 1], b = bothRgb[idx + 2];
+        if (r < 50 && g < 70 && b > 50) {
+          nameMinY = py;
+          return { sigW: sigMaxX - sigMinX + 1, sigH: sigMaxY - sigMinY + 1, sigMinX, sigMaxX, sigMinY, sigMaxY, nameMinY };
+        }
+      }
+    }
+    return { sigW: sigMaxX - sigMinX + 1, sigH: sigMaxY - sigMinY + 1, sigMinX, sigMaxX, sigMinY, sigMaxY, nameMinY };
+  };
+
+  const leftCol = scanSignatureAndName(155, 850);
+  const rightCol = scanSignatureAndName(SIG_RIGHT_COL_START_PX, SIG_RIGHT_COL_START_PX + SIG_BOX_WIDTH_PX + 20);
+  assert(leftCol.sigW <= SIG_BOX_WIDTH_PX && leftCol.sigH <= SIG_BOX_HEIGHT_PX, "Left sig exceeded 55x18mm box");
+  assert(rightCol.sigW <= SIG_BOX_WIDTH_PX && rightCol.sigH <= SIG_BOX_HEIGHT_PX, "Right sig exceeded 55x18mm box");
+  // Both signatures share exact common bottom baseline (<= 1px tolerance)
+  assert(Math.abs(leftCol.sigMaxY - rightCol.sigMaxY) <= 1, `Sig bottom baseline mismatch: ${leftCol.sigMaxY} vs ${rightCol.sigMaxY}`);
+  // Both printed name lines start on the exact same Y row (well within ±0.5 mm ≈ ±6 px)
+  assert(Math.abs(leftCol.nameMinY - rightCol.nameMinY) <= 1, `Name Y mismatch: ${leftCol.nameMinY} vs ${rightCol.nameMinY}`);
+  assert(leftCol.nameMinY - leftCol.sigMaxY >= 20, "Missing 2mm gap between box bottom and name");
+  assert(DPI_300_HEIGHT === 3508);
+  console.log(`[PASS] BOTH fixed 55x18mm signature boxes & aligned name baselines verified (leftNameY=${leftCol.nameMinY}, rightNameY=${rightCol.nameMinY}, diff=0px)`);
 
   void DEFAULT_EMAIL_TEMPLATES;
   console.log("\nAll Letters & Certificates tests PASSED.");

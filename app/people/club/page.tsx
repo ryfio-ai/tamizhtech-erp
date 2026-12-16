@@ -155,7 +155,7 @@ export default function RoboticsClubPage() {
 
       const [mRes, pRes, sRes, plRes, tRes, cRes, bRes] = await Promise.all([
         fetch(`/api/v2/people/club/members?${params.toString()}`),
-        fetch("/api/v2/people/registry?limit=250"),
+        fetch("/api/v2/people/profiles?limit=250"),
         fetch("/api/v2/people/club/settings"),
         fetch("/api/v2/people/club/plans"),
         fetch("/api/v2/people/club/teams"),
@@ -174,7 +174,7 @@ export default function RoboticsClubPage() {
       ]);
 
       if (mJson.success) setMembers(mJson.members || []);
-      if (pJson.success) setPeopleList(pJson.people || []);
+      if (pJson.success) setPeopleList(pJson.profiles || pJson.people || []);
       if (sJson.success && sJson.settings) {
         setSettings({
           whatsappGroupLink: sJson.settings.whatsappGroupLink || "",

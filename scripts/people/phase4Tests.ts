@@ -292,6 +292,16 @@ async function runTests() {
   assert(tokenSvcSrc.includes("consentGiven: true"));
   console.log("[PASS] Exact website minor guardian payload (TTRC-CLUB-2026-0010) unlocks approval + complete-profile matches schema");
 
+  // 8. Ensure no People UI file calls non-existent /api/v2/people/registry endpoint
+  for (const uiRel of [
+    "app/people/club/page.tsx",
+    "app/people/internships/page.tsx",
+    "components/people/LetterWorkflowModal.tsx",
+  ]) {
+    const uiSrc = fs.readFileSync(path.join(process.cwd(), uiRel), "utf-8");
+    assert(!uiSrc.includes("/api/v2/people/registry"), `${uiRel} must use /api/v2/people/profiles`);
+  }
+
   console.log("\nAll Phase 4 assertions PASSED.");
 }
 

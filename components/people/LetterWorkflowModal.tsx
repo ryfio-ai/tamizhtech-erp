@@ -180,7 +180,7 @@ export function LetterWorkflowModal({
         const [preRes, setRes, pplRes, empRes] = await Promise.all([
           fetch(`/api/v2/people/internships/letters?${qs.toString()}`),
           fetch("/api/v2/people/internships/letter-settings"),
-          fetch("/api/v2/people/registry?limit=200"),
+          fetch("/api/v2/people/profiles?limit=200"),
           fetch("/api/v2/people/hr-employees"),
         ]);
         const [preJson, setJson, pplJson, empJson] = await Promise.all([
@@ -192,7 +192,7 @@ export function LetterWorkflowModal({
         if (setJson.success && setJson.settings?.signatories) {
           setSignatories(setJson.settings.signatories);
         }
-        if (pplJson.success) setPeopleList(pplJson.people || []);
+        if (pplJson.success) setPeopleList(pplJson.profiles || pplJson.people || []);
         if (empJson.success) setHrEmployees(empJson.employees || []);
         if (preJson.success && preJson.prefill) {
           setDraft(preJson.prefill);

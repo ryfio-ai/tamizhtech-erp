@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { leadSchema } from "@/lib/validations";
 import { requireAuth } from "@/lib/rbac";
+import { ensureSparseUniqueField } from "@/lib/mongoIndexes";
 import { z } from "zod";
 
 export const revalidate = 0;
@@ -34,8 +35,21 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const validated = leadSchema.parse(body);
 
+    await ensureSparseUniqueField("Lead", "externalId", "Lead_externalId_key");
+
+    const latestLead = await prisma.lead.findFirst({
+      orderBy: { leadCode: "desc" },
+      select: { leadCode: true },
+    });
+    const lastNum = latestLead?.leadCode
+      ? Number(latestLead.leadCode.replace(/\D/g, "")) || 0
+      : 0;
     const count = await prisma.lead.count();
-    const leadCode = `LEAD-${String(count + 1).padStart(5, '0')}`;
+    const nextNum = Math.max(lastNum, count) + 1;
+    const leadCode = `LEAD-${String(nextNum).padStart(5, "0")}`;
+
+    const rawExternalId =
+      typeof body?.externalId === "string" ? body.externalId.trim() : "";
 
     const newLead = await prisma.lead.create({
       data: {
@@ -46,7 +60,9 @@ export async function POST(req: NextRequest) {
         status: validated.status || "NEW",
         source: validated.source || "ONLINE",
         notes: validated.notes || null,
-        assignedToId: validated.assignedToId || null
+        assignedToId: validated.assignedToId || null,
+        // Never pass externalId: null; omit when empty so sparse unique allows multiple leads
+        ...(rawExternalId ? { externalId: rawExternalId } : {}),
       }
     });
 

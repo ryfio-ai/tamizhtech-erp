@@ -30,6 +30,7 @@ export async function GET(req: NextRequest) {
 import { hash } from "bcryptjs";
 import { UserRole } from "@prisma/client";
 import { generateEmployeeId } from "@/lib/sequence";
+import { ensureSparseUniqueField } from "@/lib/mongoIndexes";
 
 export async function POST(req: NextRequest) {
   try {
@@ -40,6 +41,7 @@ export async function POST(req: NextRequest) {
     const validated = employeeSchema.parse(body);
 
     // Concurrency-safe atomic employee ID (TT-EMP-XXXX)
+    await ensureSparseUniqueField("Employee", "userId", "Employee_userId_key");
     const employeeId = await generateEmployeeId();
 
     const result = await prisma.$transaction(async (tx) => {
@@ -60,7 +62,9 @@ export async function POST(req: NextRequest) {
         userId = user.id;
       }
 
-      // 2. Create Employee
+      const resolvedUserId = (userId || validated.userId || "").trim();
+
+      // 2. Create Employee — never write null userId; omit when empty so sparse unique allows multiple employees
       const employee = await tx.employee.create({
         data: {
           employeeId,
@@ -69,9 +73,13 @@ export async function POST(req: NextRequest) {
           designation: validated.designation,
           department: validated.department,
           status: validated.status || "ACTIVE",
-          userId: userId || validated.userId
+          ...(resolvedUserId ? { userId: resolvedUserId } : {}),
         },
-        include: { user: true }
+        include: {
+          user: {
+            select: { id: true, name: true, email: true, role: true, status: true },
+          },
+        },
       });
 
       return employee;

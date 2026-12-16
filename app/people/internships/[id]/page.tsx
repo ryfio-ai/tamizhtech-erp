@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { LoadingSkeleton } from "@/components/shared/LoadingSkeleton";
 import { toast } from "sonner";
 import { ArrowLeft, CheckCircle2, Download, ExternalLink, FileCheck2, FileText, Plus } from "lucide-react";
-import { INTERNSHIP_STAGES } from "@/lib/people/internshipService";
+import { INTERNSHIP_STAGES } from "@/lib/people/config";
 import { LetterWorkflowModal } from "@/components/people/LetterWorkflowModal";
 import type { LetterDocumentType } from "@/lib/people/letterSettingsService";
 

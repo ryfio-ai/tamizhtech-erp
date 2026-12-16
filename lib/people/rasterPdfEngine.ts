@@ -8,9 +8,7 @@ import type {
   ResolvedPdfSignatory,
 } from "@/lib/people/letterSettingsService";
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const fontkit = require("fontkit");
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const { PNG } = require("pngjs");
 
 export const DPI_300_WIDTH = 2480; // 8.267 in * 300 DPI

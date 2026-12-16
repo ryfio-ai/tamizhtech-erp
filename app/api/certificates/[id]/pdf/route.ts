@@ -9,6 +9,7 @@ import {
 import { CertificatePDFTemplate } from "@/components/certificates/CertificatePDFTemplate";
 import { getServerLogoDataUri, getServerSignatureDataUri } from "@/lib/serverLogo";
 import { DEFAULT_COMPANY_SETTINGS } from "@/lib/companyProfile";
+import { requireAuth } from "@/lib/rbac";
 
 export const revalidate = 0;
 
@@ -17,6 +18,9 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   try {
+    const auth = await requireAuth();
+    if (!auth.success) return auth.response;
+
     const cert = await getCertificateById(params.id);
     if (!cert) {
       return NextResponse.json(

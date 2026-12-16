@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { roundMoney, safeAdd, toPaise, fromPaise } from "@/lib/money";
+import { requireAuth } from "@/lib/rbac";
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("inventory.adjust");
+    if (!auth.success) return auth.response;
+
     const sourcingId = params.id;
     const body = await req.json();
     const { amount, paymentDate, paymentMethod = "BANK_TRANSFER", paymentReference, notes, createdById } = body;

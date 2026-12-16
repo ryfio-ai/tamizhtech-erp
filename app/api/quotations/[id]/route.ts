@@ -4,9 +4,13 @@ import { fromPaise, roundMoney, toPaise } from "@/lib/money";
 import { getNormalizedQuotationData } from "@/lib/businessDocumentData";
 import { allocateQuotationNoTx } from "@/lib/sequence";
 import { getSystemSetting } from "@/lib/settings";
+import { requireAuth } from "@/lib/rbac";
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("quotation.read");
+    if (!auth.success) return auth.response;
+
     const [quotation, documentData] = await Promise.all([
       prisma.quotation.findUnique({
         where: { id: params.id },
@@ -51,6 +55,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
 async function handleUpdateQuotation(req: NextRequest, params: { id: string }) {
   try {
+    const auth = await requireAuth("quotation.update");
+    if (!auth.success) return auth.response;
+
     const body = await req.json();
     const { status, notes, terms, clientId, validUntil, items } = body;
 
@@ -250,6 +257,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("quotation.update");
+    if (!auth.success) return auth.response;
+
     const quotation = await prisma.quotation.findUnique({
       where: { id: params.id },
       include: {

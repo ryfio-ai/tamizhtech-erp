@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { voidInventorySourcing } from "@/lib/stockService";
+import { requireAuth } from "@/lib/rbac";
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("inventory.adjust");
+    if (!auth.success) return auth.response;
+
     const body = await req.json();
     const { reason, userId } = body;
 

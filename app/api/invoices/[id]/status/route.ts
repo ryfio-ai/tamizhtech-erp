@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { allocateInvoiceNoTx } from "@/lib/sequence";
 import { deductStockForIssuedInvoice, reverseStockForCancelledInvoice } from "@/lib/stockService";
+import { requireAuth } from "@/lib/rbac";
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("invoice.update");
+    if (!auth.success) return auth.response;
+
     const body = await req.json();
     const { status } = body;
 

@@ -30,7 +30,6 @@ export async function GET(req: NextRequest) {
 import { hash } from "bcryptjs";
 import { UserRole } from "@prisma/client";
 import { generateEmployeeId } from "@/lib/sequence";
-import { ensureSparseUniqueField } from "@/lib/mongoIndexes";
 
 export async function POST(req: NextRequest) {
   try {
@@ -41,7 +40,6 @@ export async function POST(req: NextRequest) {
     const validated = employeeSchema.parse(body);
 
     // Concurrency-safe atomic employee ID (TT-EMP-XXXX)
-    await ensureSparseUniqueField("Employee", "userId", "Employee_userId_key");
     const employeeId = await generateEmployeeId();
 
     const result = await prisma.$transaction(async (tx) => {

@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { leadSchema } from "@/lib/validations";
 import { requireAuth } from "@/lib/rbac";
-import { ensureSparseUniqueField } from "@/lib/mongoIndexes";
 import { z } from "zod";
 
 export const revalidate = 0;
@@ -34,8 +33,6 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const validated = leadSchema.parse(body);
-
-    await ensureSparseUniqueField("Lead", "externalId", "Lead_externalId_key");
 
     const latestLead = await prisma.lead.findFirst({
       orderBy: { leadCode: "desc" },

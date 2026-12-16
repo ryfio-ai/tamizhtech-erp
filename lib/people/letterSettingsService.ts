@@ -159,7 +159,7 @@ export const DEFAULT_LETTER_TEMPLATES: Record<LetterDocumentType, LetterBodyTemp
     para1:
       "This is to certify that **{fullName}**, {yearOfStudy} {degree} – {department}, {institution}, Register No. {registerNumber}, has successfully completed an internship at **{companyNameBody}** as {roleArticle} **{role}** from {startDate} to {endDate}.",
     para2:
-      "During the internship, {pronounSubj} worked on {projectSummary} and conduct was found to be {conduct}. We wish {pronounObj} success in future endeavours.",
+      "During the internship, {pronounSubj} worked on {projectSummary} and {pronounPoss} conduct was found to be {conduct}. We wish {pronounObj} success in future endeavours.",
     confidentialityLine:
       "Post-internship confidentiality obligations concerning client designs, engineering schematics, and proprietary records remain binding.",
     noteLine: "",
@@ -180,7 +180,7 @@ export const DEFAULT_LETTER_TEMPLATES: Record<LetterDocumentType, LetterBodyTemp
   },
   BONAFIDE_LETTER: {
     title: "BONAFIDE CERTIFICATE",
-    subject: "Subject: Internship Bonafide Letter – {fullName}",
+    subject: "Subject: Bonafide Certificate – {fullName} ({registerNumber})",
     para1:
       "This is to certify that **{fullName}** (Register Number: **{registerNumber}**), studying **{yearOfStudy} – {degree}, {department}** at **{institution}**, has been accepted for internship training at **{companyNameBody}** as {roleArticle} **{role}** under the following details:",
     para2:

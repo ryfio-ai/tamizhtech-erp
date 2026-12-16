@@ -449,7 +449,8 @@ class RasterCanvas {
     targetW: number,
     targetH?: number,
     opacity = 1,
-    nearestNeighbor = false
+    nearestNeighbor = false,
+    trimAlpha = false
   ): { drawnW: number; drawnH: number } {
     let rawBuf: Buffer;
     if (typeof dataUriOrBuf === "string") {
@@ -461,8 +462,36 @@ class RasterCanvas {
     }
 
     const png = PNG.sync.read(rawBuf);
-    const sw = png.width;
-    const sh = png.height;
+    const fullW = png.width;
+    const fullH = png.height;
+
+    let srcX0 = 0;
+    let srcY0 = 0;
+    let sw = fullW;
+    let sh = fullH;
+    if (trimAlpha) {
+      let minX = fullW;
+      let minY = fullH;
+      let maxX = -1;
+      let maxY = -1;
+      for (let y = 0; y < fullH; y++) {
+        for (let x = 0; x < fullW; x++) {
+          if (png.data[(y * fullW + x) * 4 + 3] > 8) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX >= minX && maxY >= minY) {
+        srcX0 = minX;
+        srcY0 = minY;
+        sw = maxX - minX + 1;
+        sh = maxY - minY + 1;
+      }
+    }
+
     const dw = Math.max(1, Math.round(targetW));
     const dh = targetH ? Math.max(1, Math.round(targetH)) : Math.max(1, Math.round((dw * sh) / sw));
 
@@ -474,23 +503,23 @@ class RasterCanvas {
       if (dstY < 0 || dstY >= this.height) continue;
 
       const syFloat = ((py + 0.5) * sh) / dh - 0.5;
-      const sy0 = Math.max(0, Math.min(sh - 1, Math.floor(syFloat)));
-      const sy1 = Math.max(0, Math.min(sh - 1, sy0 + 1));
-      const fy = nearestNeighbor ? 0 : Math.max(0, syFloat - sy0);
+      const sy0 = srcY0 + Math.max(0, Math.min(sh - 1, Math.floor(syFloat)));
+      const sy1 = srcY0 + Math.max(0, Math.min(sh - 1, Math.floor(syFloat) + 1));
+      const fy = nearestNeighbor ? 0 : Math.max(0, syFloat - Math.floor(syFloat));
 
       for (let px = 0; px < dw; px++) {
         const dstX = ix0 + px;
         if (dstX < 0 || dstX >= this.width) continue;
 
         const sxFloat = ((px + 0.5) * sw) / dw - 0.5;
-        const sx0 = Math.max(0, Math.min(sw - 1, Math.floor(sxFloat)));
-        const sx1 = Math.max(0, Math.min(sw - 1, sx0 + 1));
-        const fx = nearestNeighbor ? 0 : Math.max(0, sxFloat - sx0);
+        const sx0 = srcX0 + Math.max(0, Math.min(sw - 1, Math.floor(sxFloat)));
+        const sx1 = srcX0 + Math.max(0, Math.min(sw - 1, Math.floor(sxFloat) + 1));
+        const fx = nearestNeighbor ? 0 : Math.max(0, sxFloat - Math.floor(sxFloat));
 
-        const i00 = (sy0 * sw + sx0) * 4;
-        const i10 = (sy0 * sw + sx1) * 4;
-        const i01 = (sy1 * sw + sx0) * 4;
-        const i11 = (sy1 * sw + sx1) * 4;
+        const i00 = (sy0 * fullW + sx0) * 4;
+        const i10 = (sy0 * fullW + sx1) * 4;
+        const i01 = (sy1 * fullW + sx0) * 4;
+        const i11 = (sy1 * fullW + sx1) * 4;
 
         const w00 = (1 - fx) * (1 - fy);
         const w10 = fx * (1 - fy);
@@ -641,9 +670,14 @@ interface TextSpan {
   bold: boolean;
 }
 
-interface WordToken {
+interface RichSegment {
   text: string;
   bold: boolean;
+  width: number;
+}
+
+interface WordUnit {
+  segments: RichSegment[];
   width: number;
 }
 
@@ -659,39 +693,65 @@ function parseInlineSpans(raw: string): TextSpan[] {
     );
 }
 
+export function tokenizeRichTextUnits(rawText: string): Array<Array<{ text: string; bold: boolean }>> {
+  const spans = parseInlineSpans(rawText);
+  const units: Array<Array<{ text: string; bold: boolean }>> = [];
+  let current: Array<{ text: string; bold: boolean }> = [];
+
+  for (const sp of spans) {
+    const parts = sp.text.split(/(\s+)/);
+    for (const part of parts) {
+      if (!part) continue;
+      if (/^\s+$/.test(part)) {
+        if (current.length > 0) {
+          units.push(current);
+          current = [];
+        }
+      } else {
+        current.push({ text: part, bold: sp.bold });
+      }
+    }
+  }
+  if (current.length > 0) units.push(current);
+  return units;
+}
+
+export function renderRichTextJoinedString(rawText: string): string {
+  return tokenizeRichTextUnits(rawText)
+    .map((u) => u.map((s) => s.text).join(""))
+    .join(" ");
+}
+
 function layoutRichLines(
   canvas: RasterCanvas,
   rawText: string,
   maxWidth: number,
   fontPx: number
-): WordToken[][] {
-  const spans = parseInlineSpans(rawText);
-  const tokens: WordToken[] = [];
-
-  for (const sp of spans) {
-    const words = sp.text.split(/\s+/).filter(Boolean);
-    for (const w of words) {
-      tokens.push({
-        text: w,
-        bold: sp.bold,
-        width: canvas.measureText(w, fontPx, sp.bold),
-      });
-    }
-  }
+): WordUnit[][] {
+  const rawUnits = tokenizeRichTextUnits(rawText);
+  const units: WordUnit[] = rawUnits.map((segList) => {
+    const segments: RichSegment[] = segList.map((s) => ({
+      text: s.text,
+      bold: s.bold,
+      width: canvas.measureText(s.text, fontPx, s.bold),
+    }));
+    const width = segments.reduce((sum, s) => sum + s.width, 0);
+    return { segments, width };
+  });
 
   const spaceW = canvas.measureText(" ", fontPx, false);
-  const lines: WordToken[][] = [];
-  let cur: WordToken[] = [];
+  const lines: WordUnit[][] = [];
+  let cur: WordUnit[] = [];
   let curW = 0;
 
-  for (const tk of tokens) {
-    const needed = cur.length === 0 ? tk.width : curW + spaceW + tk.width;
+  for (const unit of units) {
+    const needed = cur.length === 0 ? unit.width : curW + spaceW + unit.width;
     if (cur.length > 0 && needed > maxWidth) {
       lines.push(cur);
-      cur = [tk];
-      curW = tk.width;
+      cur = [unit];
+      curW = unit.width;
     } else {
-      cur.push(tk);
+      cur.push(unit);
       curW = needed;
     }
   }
@@ -717,7 +777,7 @@ function drawParagraph(
   for (let li = 0; li < lines.length; li++) {
     const line = lines[li];
     const isLast = li === lines.length - 1;
-    const wordsW = line.reduce((s, w) => s + w.width, 0);
+    const wordsW = line.reduce((s, u) => s + u.width, 0);
     const gaps = line.length - 1;
     const gapW =
       justify && !isLast && gaps > 0
@@ -726,9 +786,12 @@ function drawParagraph(
 
     let penX = x;
     for (let wi = 0; wi < line.length; wi++) {
-      const tk = line[wi];
-      canvas.drawText(tk.text, penX, y, fontPx, color, tk.bold);
-      penX += tk.width + (wi < gaps ? gapW : 0);
+      const unit = line[wi];
+      for (const seg of unit.segments) {
+        canvas.drawText(seg.text, penX, y, fontPx, color, seg.bold);
+        penX += seg.width;
+      }
+      if (wi < gaps) penX += gapW;
     }
     y += lineHeight;
   }
@@ -1076,8 +1139,8 @@ function renderPagesToRgbBuffers(props: OfficialLetterPdfProps): Uint8Array[] {
   const p1 = new RasterCanvas();
   const ruleY = drawHeaderAndBackground(p1, props, displayRef, fullName);
 
-  // Date left / Ref right on same line
-  let y = ruleY + 52;
+  // Date left / Ref right (~6 mm below orange rule)
+  let y = ruleY + 6 + 98;
   const dateLabel = `Date: ${issueDateFormatted}`;
   p1.drawText("Date:", marginL, y, 40, COL_DARK, true);
   p1.drawText(` ${issueDateFormatted}`, marginL + p1.measureText("Date:", 40, true), y, 40, COL_BODY, false);
@@ -1089,18 +1152,25 @@ function renderPagesToRgbBuffers(props: OfficialLetterPdfProps): Uint8Array[] {
   p1.drawText(displayRef, refStartX + refPrefixW, y, 40, COL_BODY, false);
   void dateLabel;
 
-  // Centered Bold Navy Title (~17-18 pt = 70 px at 300 DPI)
-  y += 82;
+  // Centered Bold Navy Title (~5 mm above and below)
+  y += 118;
   const titleW = p1.measureText(titleText, 70, true);
   p1.drawText(titleText, marginL + (contentW - titleW) / 2, y, 70, COL_NAVY, true);
-  y += 66;
+  y += 89;
 
   // Addressee Block
   const compactMode = documentType === "FULL_TIME_OFFER";
-  const bodyFont = compactMode ? 39 : 41; // ~9.5-10 pt at 300 DPI
-  const bodyLH = compactMode ? 50 : 54;
+  const bodyFont = compactMode ? 38 : 41; // ~9.2-10 pt at 300 DPI
+  const bodyLH = compactMode ? 48 : 54;
 
-  if (documentType === "INTERNSHIP_OFFER" || documentType === "BONAFIDE_LETTER") {
+  if (documentType === "BONAFIDE_LETTER") {
+    p1.drawText("To", marginL, y, bodyFont, COL_DARK, true);
+    y += bodyLH;
+    p1.drawText("The Principal / Head of the Department", marginL, y, bodyFont, COL_BODY, false);
+    y += bodyLH - 4;
+    y = drawPlainWrapped(p1, institutionFull, marginL, y, contentW, bodyFont, bodyLH - 4, COL_BODY, false);
+    y += 16;
+  } else if (documentType === "INTERNSHIP_OFFER") {
     p1.drawText("To", marginL, y, bodyFont, COL_DARK, true);
     y += bodyLH;
     p1.drawText(fullName, marginL, y, bodyFont, COL_BODY, false);
@@ -1108,15 +1178,15 @@ function renderPagesToRgbBuffers(props: OfficialLetterPdfProps): Uint8Array[] {
     p1.drawText(`${yearOfStudy || ""} – ${programmeDept}`, marginL, y, bodyFont, COL_BODY, false);
     y += bodyLH - 4;
     y = drawPlainWrapped(p1, institutionFull, marginL, y, contentW, bodyFont, bodyLH - 4, COL_BODY, false);
-    y += 12;
+    y += 16;
   } else if (documentType === "FULL_TIME_OFFER") {
     p1.drawText("To", marginL, y, bodyFont, COL_DARK, true);
     y += bodyLH - 4;
     p1.drawText(city ? `${fullName}, ${city}` : fullName, marginL, y, bodyFont, COL_BODY, false);
-    y += bodyLH + 6;
+    y += bodyLH + 8;
   } else {
     p1.drawText("To Whom It May Concern", marginL, y, 44, COL_NAVY, true);
-    y += 58;
+    y += 64;
   }
 
   if (
@@ -1125,14 +1195,15 @@ function renderPagesToRgbBuffers(props: OfficialLetterPdfProps): Uint8Array[] {
     documentType === "BONAFIDE_LETTER"
   ) {
     y = drawPlainWrapped(p1, subjectText, marginL, y, contentW, bodyFont, bodyLH, COL_DARK, true);
-    y += 8;
-    p1.drawText(`Dear ${fullName},`, marginL, y, bodyFont, COL_BODY, false);
-    y += bodyLH + 6;
+    y += 14;
+    const dearText = documentType === "BONAFIDE_LETTER" ? "Dear Sir/Madam," : `Dear ${fullName},`;
+    p1.drawText(dearText, marginL, y, bodyFont, COL_BODY, false);
+    y += bodyLH + 14;
   }
 
-  // Para 1
+  // Para 1 (~3 mm paragraph spacing)
   y = drawParagraph(p1, para1Text, marginL, y, contentW, bodyFont, bodyLH, COL_BODY, true);
-  y += 10;
+  y += 16;
 
   // Details Table (2 columns, #D9D9D9 border, #F5F6F8 label bg)
   let tableRows: Array<{ label: string; value: string }> = [];
@@ -1210,12 +1281,13 @@ function renderPagesToRgbBuffers(props: OfficialLetterPdfProps): Uint8Array[] {
     const labelLines = layoutRichLines(p1, `**${row.label}**`, labelColW - 44, tblFont);
     const valLines = layoutRichLines(p1, row.value || "—", valColW - 44, tblFont);
     const linesCount = Math.max(labelLines.length, valLines.length, 1);
-    const rowH = Math.max(compactMode ? 58 : 64, linesCount * tblLH + (compactMode ? 14 : 18));
+    const minRowH = compactMode ? 72 : 83; // ~7 mm standard row height at 300 DPI
+    const rowH = Math.max(minRowH, linesCount * tblLH + (compactMode ? 18 : 24));
 
     p1.fillRect(marginL, y, labelColW, rowH, COL_TBL_LABEL_BG);
     p1.fillRect(marginL + labelColW, y, valColW, rowH, [255, 255, 255]);
 
-    const baselineOffset = compactMode ? 41 : 44;
+    const baselineOffset = Math.round((rowH - (linesCount - 1) * tblLH) / 2 + tblFont * 0.34);
     drawParagraph(p1, `**${row.label}**`, marginL + 22, y + baselineOffset, labelColW - 44, tblFont, tblLH, COL_NAVY, false);
     drawPlainWrapped(p1, row.value || "—", marginL + labelColW + 22, y + baselineOffset, valColW - 44, tblFont, tblLH, COL_DARK, false);
 
@@ -1225,35 +1297,35 @@ function renderPagesToRgbBuffers(props: OfficialLetterPdfProps): Uint8Array[] {
     y += rowH;
   }
   p1.strokeRect(marginL, tblTopY, contentW, y - tblTopY, 3, COL_TBL_BORDER);
-  y += compactMode ? 42 : 48;
+  y += compactMode ? 44 : 52;
 
   if (para2Text.trim()) {
     y = drawParagraph(p1, para2Text, marginL, y, contentW, bodyFont, bodyLH, COL_BODY, true);
-    y += 10;
+    y += 14;
   }
   if ((documentType === "FULL_TIME_OFFER" || (ndaRequired && confText.trim())) && confText.trim()) {
     y = drawParagraph(p1, confText, marginL, y, contentW, bodyFont, bodyLH, COL_BODY, true);
-    y += 10;
+    y += 14;
   }
   if (noteText.trim()) {
     y = drawParagraph(p1, noteText, marginL, y, contentW, bodyFont, bodyLH, COL_BODY, true);
-    y += 10;
+    y += 14;
   }
   if (closingText.trim()) {
     y = drawParagraph(p1, closingText, marginL, y, contentW, bodyFont, bodyLH, COL_BODY, true);
     y += 14;
   }
 
-  // ─── Signatories & Bottom-Right QR Block (anchored cleanly above footer) ─────
-  const blockMinY = Math.max(y + 18, 2670);
-  const sigStartY = Math.min(blockMinY, 2720);
-  const isBoth = signatories.length > 1;
-  const qrSize = 260; // ~22 mm at 300 DPI
-  const qrX = marginL + contentW - qrSize;
-  const qrY = sigStartY + 25;
-
+  // ─── Signatories (~14 mm after last paragraph) & Bottom-Right QR Block ─────
+  const footerRuleY = 3215;
   const sigPxWidth = 531; // ~45 mm at 300 DPI (natural aspect ratio preserved)
   const sigGap = 65;
+  const sigToNameGapPx = 24; // ~2 mm gap below signature image
+  const nameAscenderPx = 29;
+  const isBoth = signatories.length > 1;
+
+  // Estimate block height so we only clamp against colliding with footer
+  const sigStartY = Math.min(y + 125, footerRuleY - 390);
 
   for (let si = 0; si < signatories.length; si++) {
     const sig = signatories[si];
@@ -1269,12 +1341,21 @@ function renderPagesToRgbBuffers(props: OfficialLetterPdfProps): Uint8Array[] {
       p1.fillRect(sigColX, sy, 480, 120, COL_DRAFT_BG);
       p1.strokeRect(sigColX, sy, 480, 120, 2, [203, 213, 225]);
       p1.drawText("[Signature applied on approval]", sigColX + 24, sy + 70, 29, [100, 116, 139], false);
-      sy += 155;
+      sy += 120 + sigToNameGapPx + nameAscenderPx;
     } else if (sig.signatureDataUri) {
-      const drawn = p1.drawPngImage(sig.signatureDataUri, sigColX, sy, sigPxWidth, undefined, 1);
-      sy += Math.min(drawn.drawnH, 165) + 32;
+      const drawn = p1.drawPngImage(
+        sig.signatureDataUri,
+        sigColX,
+        sy,
+        sigPxWidth,
+        undefined,
+        1,
+        false,
+        true
+      );
+      sy += drawn.drawnH + sigToNameGapPx + nameAscenderPx;
     } else {
-      sy += 140;
+      sy += 110 + sigToNameGapPx + nameAscenderPx;
     }
 
     p1.drawText(sig.name, sigColX, sy, 39, COL_NAVY, true);
@@ -1286,7 +1367,10 @@ function renderPagesToRgbBuffers(props: OfficialLetterPdfProps): Uint8Array[] {
     p1.drawText(sig.line4, sigColX, sy, 33, COL_BODY, false);
   }
 
-  // Bottom-right ~22 mm QR code + caption
+  // Bottom-right ~22 mm QR code + caption anchored cleanly above footer
+  const qrSize = 260; // ~22 mm at 300 DPI
+  const qrX = marginL + contentW - qrSize;
+  const qrY = footerRuleY - 405;
   if (!isDraft && qrDataUri) {
     p1.drawPngImage(qrDataUri, qrX, qrY, qrSize, qrSize, 1, true);
     const capY = qrY + qrSize + 30;

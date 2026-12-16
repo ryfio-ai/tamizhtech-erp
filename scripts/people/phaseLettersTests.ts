@@ -26,6 +26,7 @@ import {
   buildFlattenedImageOnlyPdf,
   indefiniteArticle,
   interpolateLetterTemplate,
+  renderRichTextJoinedString,
 } from "../../lib/people/rasterPdfEngine";
 import { hashPdf20R6 } from "../../lib/people/pdfSecurity";
 import {
@@ -98,13 +99,59 @@ async function runTests() {
   assert.strictEqual(interTest, "III Year – B.E.");
   console.log("[PASS] Grammar a/an helper & real UTF-8 dashes verified");
 
-  // 3. Experience certificate wording & default Conduct = "good"
+  // 3. Experience & Internship certificate wording + Bonafide template checks
   assert(
     DEFAULT_LETTER_TEMPLATES.EXPERIENCE_CERTIFICATE.para2.includes(
       "During this period, {pronounPoss} conduct was found to be {conduct}."
     )
   );
-  console.log("[PASS] Experience Certificate conduct wording & default verified");
+  assert(
+    DEFAULT_LETTER_TEMPLATES.INTERNSHIP_CERTIFICATE.para2.includes(
+      "and {pronounPoss} conduct was found to be {conduct}."
+    )
+  );
+  assert.strictEqual(DEFAULT_LETTER_TEMPLATES.BONAFIDE_LETTER.title, "BONAFIDE CERTIFICATE");
+  assert(
+    DEFAULT_LETTER_TEMPLATES.BONAFIDE_LETTER.subject.includes(
+      "Bonafide Certificate – {fullName} ({registerNumber})"
+    )
+  );
+
+  // 3b. Rich-text joiner must NEVER insert spaces before punctuation (",", ".", ")")
+  const richSamples = [
+    "offering at **Tamizh Tech Private Limited**, on the terms below:",
+    "certify that **Ms. Krishna Kumari**, III Year B.E.",
+    "confirm on or before **28 December 2026**.",
+    "(Register Number: **710124106029**), studying",
+    ...Object.values(DEFAULT_LETTER_TEMPLATES).flatMap((t) => [
+      interpolateLetterTemplate(t.para1, {
+        companyNameBody: "Tamizh Tech Private Limited",
+        fullName: "Ms. Krishna Kumari",
+        yearOfStudy: "III Year",
+        degree: "B.E.",
+        department: "ECE",
+        institution: "Adithya Institute of Technology, Coimbatore",
+        registerNumber: "710124106029",
+        roleArticle: "an",
+        role: "Embedded Systems Intern",
+        designation: "Robotics Engineer",
+        startDate: "01 December 2026",
+        endDate: "12 January 2027",
+        employeeId: "TT-EMP-001",
+        employmentTenseClause: "was employed with",
+        employmentPeriodClause: "from 10 June 2024 to 30 November 2026",
+      }),
+      interpolateLetterTemplate(t.noteLine, { acceptBy: "28 December 2026" }),
+    ]),
+  ];
+  for (const sample of richSamples) {
+    const joined = renderRichTextJoinedString(sample);
+    assert(!joined.includes(" ,"), `Unexpected space before comma in: ${joined}`);
+    assert(!joined.includes(" ."), `Unexpected space before period in: ${joined}`);
+    assert(!joined.includes(" )"), `Unexpected space before paren in: ${joined}`);
+    assert(!joined.includes("( "), `Unexpected space after open paren in: ${joined}`);
+  }
+  console.log("[PASS] ICERT/Bonafide wording & rich-text punctuation joiner verified");
 
   // 4. Verify Base URL default & block on unreachable URL
   assert.strictEqual(DEFAULT_VERIFY_BASE_URL, "https://tamizhtech-erp.vercel.app");
@@ -126,6 +173,9 @@ async function runTests() {
     "utf-8"
   );
   assert(rasterSrc.includes("const sigPxWidth = 531"), "Signature width must be ~45mm (531px at 300 DPI)");
+  assert(!rasterSrc.includes("Math.min(drawn.drawnH"), "Signature height must not be capped below drawnH");
+  assert(rasterSrc.includes("The Principal / Head of the Department"), "Bonafide must address Principal/HOD");
+  assert(rasterSrc.includes("Dear Sir/Madam,"), "Bonafide must use Dear Sir/Madam,");
   assert(rasterSrc.includes("This document is valid only when verified at"), "Footer validity wording required");
   console.log("[PASS] Distinct signatory image hashes & 45 mm aspect-preserving sizing verified");
 

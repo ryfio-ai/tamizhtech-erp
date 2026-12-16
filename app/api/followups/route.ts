@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { CreateFollowUpInput } from "@/types";
+import { requireAuth } from "@/lib/rbac";
 
 export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireAuth("client.read");
+    if (!auth.success) return auth.response;
+
     const followups = await prisma.followUp.findMany({
       include: { client: true },
       orderBy: [{ date: 'asc' }]
@@ -41,6 +45,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth("client.create");
+    if (!auth.success) return auth.response;
+
     const body: CreateFollowUpInput = await req.json();
     
     let client: any = null;

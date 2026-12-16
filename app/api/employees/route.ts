@@ -1,15 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { employeeSchema } from "@/lib/validations";
+import { requireAuth } from "@/lib/rbac";
 import { z } from "zod";
 
 export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireAuth("admin.users.manage");
+    if (!auth.success) return auth.response;
+
     const employees = await prisma.employee.findMany({
       include: {
-        user: true,
+        user: {
+          select: { id: true, name: true, email: true, role: true, status: true },
+        },
       },
       orderBy: { employeeId: 'asc' }
     });
@@ -27,6 +33,9 @@ import { generateEmployeeId } from "@/lib/sequence";
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth("admin.users.manage");
+    if (!auth.success) return auth.response;
+
     const body = await req.json();
     const validated = employeeSchema.parse(body);
 

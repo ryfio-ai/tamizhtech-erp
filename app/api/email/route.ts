@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { z } from "zod";
+import { requireAuth } from "@/lib/rbac";
 
 const emailRequestSchema = z.object({
   to: z.string().email(),
@@ -15,6 +16,12 @@ const emailRequestSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth();
+    if (!auth.success) return auth.response;
+    if (auth.context.role !== "SUPER_ADMIN") {
+      return NextResponse.json({ success: false, error: "Forbidden: SUPER_ADMIN access required" }, { status: 403 });
+    }
+
     const body = await req.json();
     const { to, subject, html, attachments } = emailRequestSchema.parse(body);
 

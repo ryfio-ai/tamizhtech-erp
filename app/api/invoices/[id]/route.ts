@@ -7,11 +7,15 @@ import { getAuthoritativeInvoiceFinancials } from "@/lib/invoiceService";
 import { getNormalizedInvoiceData } from "@/lib/businessDocumentData";
 import { reconcileStockForUpdatedInvoice, reverseStockForCancelledInvoice, deductStockForIssuedInvoice } from "@/lib/stockService";
 import { allocateInvoiceNoTx } from "@/lib/sequence";
+import { requireAuth } from "@/lib/rbac";
 
 export const revalidate = 0;
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("invoice.read");
+    if (!auth.success) return auth.response;
+
     const invoice = await prisma.invoice.findUnique({
       where: { id: params.id },
       include: {
@@ -75,6 +79,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("invoice.update");
+    if (!auth.success) return auth.response;
+
     const current = await prisma.invoice.findUnique({
       where: { id: params.id },
       include: { payments: true, items: true },
@@ -302,6 +309,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("invoice.delete");
+    if (!auth.success) return auth.response;
+
     const invoice = await prisma.invoice.findUnique({
       where: { id: params.id },
       include: { payments: true, items: true },

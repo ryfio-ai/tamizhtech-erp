@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { leadSchema } from "@/lib/validations";
+import { requireAuth } from "@/lib/rbac";
 import { z } from "zod";
 
 export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireAuth("client.read");
+    if (!auth.success) return auth.response;
+
     const leads = await prisma.lead.findMany({
       include: {
         assignedTo: true,
@@ -24,6 +28,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth("client.create");
+    if (!auth.success) return auth.response;
+
     const body = await req.json();
     const validated = leadSchema.parse(body);
 

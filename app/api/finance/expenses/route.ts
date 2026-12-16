@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { generateExpenseNo } from "@/lib/sequence";
 import { roundMoney, toPaise, fromPaise } from "@/lib/money";
+import { requireAuth } from "@/lib/rbac";
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireAuth("reports.read");
+    if (!auth.success) return auth.response;
+
     const { searchParams } = new URL(req.url);
     const category = searchParams.get("category");
     const status = searchParams.get("status");
@@ -46,6 +50,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth("payment.record");
+    if (!auth.success) return auth.response;
+
     const body = await req.json();
     const {
       category,

@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { fromPaise } from "@/lib/money";
+import { requireAuth } from "@/lib/rbac";
 
 export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireAuth();
+    if (!auth.success) return auth.response;
+
     const [clients, invoices, payments, followups, products, expenses] = await Promise.all([
       prisma.client.findMany({ 
         include: { invoices: true, payments: true },

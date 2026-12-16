@@ -2,11 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { executeProductionBatch } from "@/lib/productionService";
 import { fromPaise } from "@/lib/money";
+import { requireAuth } from "@/lib/rbac";
 
 export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireAuth("production.read");
+    if (!auth.success) return auth.response;
+
     const { searchParams } = new URL(req.url);
     const finishedProductId = searchParams.get("finishedProductId");
     const status = searchParams.get("status");
@@ -71,6 +75,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth("production.update");
+    if (!auth.success) return auth.response;
+
     const body = await req.json();
     const {
       finishedProductId,

@@ -9,11 +9,15 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { BusinessDocumentPDFTemplate } from "@/components/shared/BusinessDocumentPDFTemplate";
 import { getNormalizedInvoiceData } from "@/lib/businessDocumentData";
 import { sendPaymentReceiptEmail } from "@/lib/mail";
+import { requireAuth } from "@/lib/rbac";
 
 export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireAuth("payment.read");
+    if (!auth.success) return auth.response;
+
     const payments = await prisma.payment.findMany({
       include: { client: true, invoice: true },
       orderBy: { createdAt: "desc" },
@@ -37,6 +41,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth("payment.record");
+    if (!auth.success) return auth.response;
+
     const body: CreatePaymentInput = await req.json();
 
     if (!body.invoiceId) {

@@ -174,42 +174,39 @@ export default function InternshipApplicationDetailPage() {
               </option>
             ))}
           </select>
-          <a
-            href={`/api/v2/people/internships/applications/${id}/offer-pdf`}
-            target="_blank"
-            rel="noreferrer"
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setLetterModalId(null);
+              setLetterModalType("INTERNSHIP_OFFER");
+              setLetterModalOpen(true);
+            }}
           >
-            <Button size="sm" variant="outline">
-              <FileText className="w-4 h-4 mr-1.5" /> Offer Letter PDF
-            </Button>
-          </a>
-          <a
-            href={`/api/v2/people/internships/applications/${id}/college-letter-pdf?type=BONAFIDE`}
-            target="_blank"
-            rel="noreferrer"
+            <FileText className="w-4 h-4 mr-1.5" /> Offer Letter
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setLetterModalId(null);
+              setLetterModalType("BONAFIDE_LETTER");
+              setLetterModalOpen(true);
+            }}
           >
-            <Button size="sm" variant="outline">
-              Bonafide PDF
-            </Button>
-          </a>
-          <a
-            href={`/api/v2/people/internships/applications/${id}/college-letter-pdf?type=ATTENDANCE`}
-            target="_blank"
-            rel="noreferrer"
+            Bonafide Letter
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setLetterModalId(null);
+              setLetterModalType("INTERNSHIP_CERTIFICATE");
+              setLetterModalOpen(true);
+            }}
           >
-            <Button size="sm" variant="outline">
-              Attendance Letter PDF
-            </Button>
-          </a>
-          <a
-            href={`/api/v2/people/internships/applications/${id}/college-letter-pdf?type=COMPLETION`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <Button size="sm" variant="outline">
-              Completion Letter PDF
-            </Button>
-          </a>
+            Internship Certificate
+          </Button>
         </div>
       </div>
 

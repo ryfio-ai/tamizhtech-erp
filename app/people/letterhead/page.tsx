@@ -24,6 +24,7 @@ const DOC_TYPES: Array<{ key: LetterDocumentType; label: string }> = [
   { key: "FULL_TIME_OFFER", label: "Full-Time Offer" },
   { key: "INTERNSHIP_CERTIFICATE", label: "Internship Certificate" },
   { key: "EXPERIENCE_CERTIFICATE", label: "Experience Certificate" },
+  { key: "BONAFIDE_LETTER", label: "Bonafide Letter" },
 ];
 
 export default function LetterheadSettingsPage() {
@@ -45,6 +46,7 @@ export default function LetterheadSettingsPage() {
     website: "",
     email: "",
     phone: "",
+    verifyBaseUrl: "https://tamizhtech-erp.vercel.app",
     prefixesByType: {},
     signatories: [],
     defaultSignatoryByType: {},
@@ -291,6 +293,20 @@ export default function LetterheadSettingsPage() {
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 />
               </div>
+            </div>
+
+            <div>
+              <Label className="text-xs">
+                QR Verification Base URL (default https://tamizhtech-erp.vercel.app — blocked if unreachable) *
+              </Label>
+              <Input
+                required
+                value={form.verifyBaseUrl || ""}
+                onChange={(e) =>
+                  setForm({ ...form, verifyBaseUrl: e.target.value })
+                }
+                placeholder="https://tamizhtech-erp.vercel.app"
+              />
             </div>
 
             <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t">

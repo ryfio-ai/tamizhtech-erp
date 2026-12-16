@@ -99,6 +99,7 @@ export default function LettersAndCertificatesPage() {
             ["FULL_TIME_OFFER", "+ New Full-Time Offer (TTPL/OFR)"],
             ["INTERNSHIP_CERTIFICATE", "+ New Internship Certificate (TTPL/ICERT)"],
             ["EXPERIENCE_CERTIFICATE", "+ New Experience Certificate (TTPL/EXP)"],
+            ["BONAFIDE_LETTER", "+ New Bonafide Letter (TTPL/BON)"],
           ] as Array<[LetterDocumentType, string]>
         ).map(([type, label]) => (
           <Button
@@ -137,6 +138,7 @@ export default function LettersAndCertificatesPage() {
           <option value="FULL_TIME_OFFER">Full-Time Offer</option>
           <option value="INTERNSHIP_CERTIFICATE">Internship Certificate</option>
           <option value="EXPERIENCE_CERTIFICATE">Experience Certificate</option>
+          <option value="BONAFIDE_LETTER">Bonafide Letter</option>
         </select>
         <select
           value={statusFilter}

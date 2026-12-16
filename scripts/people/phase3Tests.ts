@@ -2,15 +2,14 @@ import "./loadEnv";
 import assert from "assert";
 import fs from "fs";
 import path from "path";
-import React from "react";
-import { renderToBuffer } from "@react-pdf/renderer";
 import {
   calculateEvaluationScore,
   calculateMonthlyStipendAmount,
   INTERNSHIP_STAGES,
 } from "../../lib/people/internshipService";
-import { InternshipLetterPDFTemplate } from "../../components/people/InternshipLetterPDFTemplate";
+import { buildFlattenedImageOnlyPdf } from "../../lib/people/rasterPdfEngine";
 import { DEFAULT_LETTER_TEMPLATES } from "../../lib/people/letterSettingsService";
+import { getServerLogoDataUri } from "../../lib/serverLogo";
 
 function walkRoutes(dir: string): string[] {
   const results: string[] = [];
@@ -125,76 +124,73 @@ async function runTests() {
     email: "office@tamizhtech.in",
     website: "www.tamizhtech.in",
   };
+  const logoDataUri = getServerLogoDataUri();
 
-  const offerPdfBuf = await renderToBuffer(
-    React.createElement(InternshipLetterPDFTemplate, {
-      documentType: "INTERNSHIP_OFFER",
-      letterNo: "TTPL/INT/2026/TEST",
-      issueDateFormatted: "11 December 2026",
-      isDraft: true,
-      company: baseCompany,
-      signatories: [
-        {
-          id: "A",
-          name: "Tamizharasan K",
-          designation: "Founder & Managing Director",
-          line3: "Authorized Signatory",
-          line4: "Tamizh Tech Private Limited",
-        },
-      ],
-      template: DEFAULT_LETTER_TEMPLATES.INTERNSHIP_OFFER,
-      salutation: "Mr.",
-      fullNameOnly: "Malavaraj P",
-      registerNumber: "REG001",
-      institution: "Sri Ramakrishna Engineering College",
-      degree: "B.E.",
-      department: "Robotics",
-      yearOfStudy: "IV Year",
-      role: "Robotics Internship (Offline)",
-      durationWeeks: 24,
-      startDateFormatted: "11 December 2026",
-      modeLabel: "Onsite (Coimbatore)",
-      isPaid: false,
-      stipendAmount: 0,
-      showModeRow: true,
-      showStipendRow: true,
-    }) as any
-  );
-  assert(offerPdfBuf.length > 500, "Offer letter PDF must render non-empty bytes");
+  const offerPdfBuf = buildFlattenedImageOnlyPdf({
+    documentType: "INTERNSHIP_OFFER",
+    letterNo: "TTPL/INT/2026/TEST",
+    issueDateFormatted: "11 December 2026",
+    isDraft: true,
+    company: baseCompany,
+    logoDataUri,
+    signatories: [
+      {
+        id: "A",
+        name: "Tamizharasan K",
+        designation: "Founder & Managing Director",
+        line3: "Authorized Signatory",
+        line4: "Tamizh Tech Private Limited",
+      },
+    ],
+    template: DEFAULT_LETTER_TEMPLATES.INTERNSHIP_OFFER,
+    salutation: "Mr.",
+    fullNameOnly: "Malavaraj P",
+    registerNumber: "REG001",
+    institution: "Sri Ramakrishna Engineering College",
+    degree: "B.E.",
+    department: "Robotics",
+    yearOfStudy: "IV Year",
+    role: "Robotics Internship (Offline)",
+    durationWeeks: 24,
+    startDateFormatted: "11 December 2026",
+    modeLabel: "Onsite (Coimbatore)",
+    isPaid: false,
+    stipendAmount: 0,
+    showModeRow: true,
+    showStipendRow: true,
+  });
+  assert(offerPdfBuf.length > 5000, "Offer letter PDF must render non-empty bytes");
 
-  const certPdfBuf = await renderToBuffer(
-    React.createElement(InternshipLetterPDFTemplate, {
-      documentType: "INTERNSHIP_CERTIFICATE",
-      letterNo: "TTPL/ICERT/2026/TEST",
-      issueDateFormatted: "11 December 2026",
-      isDraft: true,
-      company: baseCompany,
-      signatories: [
-        {
-          id: "A",
-          name: "Tamizharasan K",
-          designation: "Founder & Managing Director",
-          line3: "Authorized Signatory",
-          line4: "Tamizh Tech Private Limited",
-        },
-      ],
-      template: DEFAULT_LETTER_TEMPLATES.INTERNSHIP_CERTIFICATE,
-      salutation: "Mr.",
-      fullNameOnly: "Malavaraj P",
-      registerNumber: "REG001",
-      institution: "Sri Ramakrishna Engineering College",
-      degree: "B.E.",
-      department: "Robotics",
-      yearOfStudy: "IV Year",
-      role: "Robotics Internship (Offline)",
-      durationWeeks: 24,
-      startDateFormatted: "11 December 2026",
-      endDateFormatted: "11 June 2027",
-      projectsText: "Autonomous Robot",
-    }) as any
-  );
-  assert(certPdfBuf.length > 500, "Certificate letter PDF must render non-empty bytes");
-  console.log("PASS: Offer & Certificate PDFs render cleanly with zero bank details");
+  const bonafidePdfBuf = buildFlattenedImageOnlyPdf({
+    documentType: "BONAFIDE_LETTER",
+    letterNo: "TTPL/BON/2026/TEST",
+    issueDateFormatted: "11 December 2026",
+    isDraft: true,
+    company: baseCompany,
+    logoDataUri,
+    signatories: [
+      {
+        id: "A",
+        name: "Tamizharasan K",
+        designation: "Founder & Managing Director",
+        line3: "Authorized Signatory",
+        line4: "Tamizh Tech Private Limited",
+      },
+    ],
+    template: DEFAULT_LETTER_TEMPLATES.BONAFIDE_LETTER,
+    salutation: "Mr.",
+    fullNameOnly: "Malavaraj P",
+    registerNumber: "REG001",
+    institution: "Sri Ramakrishna Engineering College",
+    degree: "B.E.",
+    department: "Robotics",
+    yearOfStudy: "IV Year",
+    role: "Robotics Internship (Offline)",
+    durationWeeks: 24,
+    startDateFormatted: "11 December 2026",
+  });
+  assert(bonafidePdfBuf.length > 5000, "Bonafide letter PDF must render non-empty bytes");
+  console.log("PASS: Offer & Bonafide 300 DPI flattened PDFs render cleanly with zero bank details");
 
   // 5. Route guard coverage across ALL /api/v2/people/* routes (Phases 1-3)
   const apiRoot = path.join(process.cwd(), "app", "api", "v2", "people");

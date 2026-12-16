@@ -15,6 +15,7 @@ export const LETTER_DOCUMENT_TYPES = [
   "FULL_TIME_OFFER",
   "INTERNSHIP_CERTIFICATE",
   "EXPERIENCE_CERTIFICATE",
+  "BONAFIDE_LETTER",
 ] as const;
 
 export type LetterDocumentType = (typeof LETTER_DOCUMENT_TYPES)[number];
@@ -25,6 +26,7 @@ export const DEFAULT_PREFIX_BY_TYPE: Record<LetterDocumentType, string> = {
   FULL_TIME_OFFER: "TTPL/OFR/{YYYY}/",
   INTERNSHIP_CERTIFICATE: "TTPL/ICERT/{YYYY}/",
   EXPERIENCE_CERTIFICATE: "TTPL/EXP/{YYYY}/",
+  BONAFIDE_LETTER: "TTPL/BON/{YYYY}/",
 };
 
 export interface LetterSignatoryRecord {
@@ -74,6 +76,7 @@ export interface LetterSettingsRecord {
   website: string;
   email: string;
   phone: string;
+  verifyBaseUrl: string;
   prefixesByType: Record<LetterDocumentType, string>;
   signatories: LetterSignatoryRecord[];
   defaultSignatoryByType: Record<LetterDocumentType, SignatoryChoice>;
@@ -120,21 +123,21 @@ export const DEFAULT_SIGNATORIES: LetterSignatoryRecord[] = [
 export const DEFAULT_LETTER_TEMPLATES: Record<LetterDocumentType, LetterBodyTemplate> = {
   INTERNSHIP_OFFER: {
     title: "INTERNSHIP OFFER LETTER",
-    subject: "Subject: Offer of Internship Training \u2013 {role}",
+    subject: "Subject: Offer of Internship Training – {role}",
     para1:
-      "We are pleased to inform you that your request for internship training at **{companyNameBody}** has been approved. You are hereby offered an internship training opportunity in our organization as a **{role}** under the following details:",
+      "We are pleased to inform you that your request for internship training at **{companyNameBody}** has been approved. You are hereby offered an internship training opportunity in our organization as {roleArticle} **{role}** under the following details:",
     para2:
-      "During the internship, you will have the opportunity to gain hands-on technical exposure and to work on projects undertaken for the company\u2019s major clients, enabling you to develop practical skills in a professional environment. You are expected to maintain professional conduct and comply with the organization\u2019s applicable guidelines and instructions.",
+      "During the internship, you will have the opportunity to gain hands-on technical exposure and to work on projects undertaken for the company’s major clients, enabling you to develop practical skills in a professional environment. You are expected to maintain professional conduct and comply with the organization’s applicable guidelines and instructions.",
     confidentialityLine:
       "You are required to keep all client designs, files and company information strictly confidential during and after the internship.",
     noteLine:
-      "**Note:** This internship is purely for the student\u2019s academic learning, industry exposure, and technology awareness. It does not constitute employment or a job offer from our organization.",
+      "**Note:** This internship is purely for the student’s academic learning, industry exposure, and technology awareness. It does not constitute employment or a job offer from our organization.",
     closingLine:
       "We wish you a productive and valuable learning experience with {companyNameBody}.",
   },
   FULL_TIME_OFFER: {
     title: "OFFER OF EMPLOYMENT",
-    subject: "Subject: Offer of Employment \u2013 {designation}",
+    subject: "Subject: Offer of Employment – {designation}",
     para1:
       "We are pleased to offer you the position of **{designation}** in the {department} department at **{companyNameBody}**, on the terms below:",
     para2:
@@ -148,11 +151,11 @@ export const DEFAULT_LETTER_TEMPLATES: Record<LetterDocumentType, LetterBodyTemp
   },
   INTERNSHIP_CERTIFICATE: {
     title: "INTERNSHIP CERTIFICATE",
-    subject: "Subject: To Whom It May Concern \u2013 Internship Completion",
+    subject: "Subject: To Whom It May Concern – Internship Completion",
     para1:
-      "This is to certify that **{fullName}**, {yearOfStudy} {degree} \u2013 {department}, {institution}, Register No. {registerNumber}, has successfully completed an internship at **{companyNameBody}** as a **{role}** from {startDate} to {endDate}.",
+      "This is to certify that **{fullName}**, {yearOfStudy} {degree} – {department}, {institution}, Register No. {registerNumber}, has successfully completed an internship at **{companyNameBody}** as {roleArticle} **{role}** from {startDate} to {endDate}.",
     para2:
-      "During the internship, {pronounSubj} worked on {projectSummary} and showed {conduct}. We wish {pronounObj} success in future endeavours.",
+      "During the internship, {pronounSubj} worked on {projectSummary} and conduct was found to be {conduct}. We wish {pronounObj} success in future endeavours.",
     confidentialityLine:
       "Post-internship confidentiality obligations concerning client designs, engineering schematics, and proprietary records remain binding.",
     noteLine: "",
@@ -161,40 +164,61 @@ export const DEFAULT_LETTER_TEMPLATES: Record<LetterDocumentType, LetterBodyTemp
   },
   EXPERIENCE_CERTIFICATE: {
     title: "EXPERIENCE CERTIFICATE",
-    subject: "Subject: To Whom It May Concern \u2013 Service & Experience",
+    subject: "Subject: To Whom It May Concern – Service & Experience",
     para1:
       "This is to certify that **{fullName}** (Employee ID {employeeId}) {employmentTenseClause} **{companyNameBody}** as **{designation}** in the {department} department {employmentPeriodClause}.",
     para2:
-      "During this period, {pronounPoss} conduct was {conduct}. We wish {pronounObj} success.",
+      "During this period, {pronounPoss} conduct was found to be {conduct}. We wish {pronounObj} success.",
     confidentialityLine: "",
     noteLine: "",
     closingLine:
       "Issued at the request of the employee for official records.",
   },
+  BONAFIDE_LETTER: {
+    title: "BONAFIDE CERTIFICATE",
+    subject: "Subject: Internship Bonafide Letter – {fullName}",
+    para1:
+      "This is to certify that **{fullName}** (Register Number: **{registerNumber}**), studying **{yearOfStudy} – {degree}, {department}** at **{institution}**, has been accepted for internship training at **{companyNameBody}** as {roleArticle} **{role}** under the following details:",
+    para2:
+      "This bonafide letter is issued for {bonafidePurpose}. The trainee is expected to maintain discipline, regular attendance, and adhere to all organizational and safety protocols during the internship period.",
+    confidentialityLine:
+      "All client design files, schematics, source code, and proprietary records accessed during training must remain strictly confidential.",
+    noteLine:
+      "**Note:** This internship is purely for the student’s academic learning, industry exposure, and technology awareness. It does not constitute employment or a job offer from our organization.",
+    closingLine:
+      "We wish {fullName} a productive learning tenure with {companyNameBody}.",
+  },
 };
 
 export const DEFAULT_EMAIL_TEMPLATES: Record<LetterDocumentType, EmailTemplateConfig> = {
   INTERNSHIP_OFFER: {
-    subject: "Internship Offer \u2013 Tamizh Tech Private Limited ({letterNo})",
+    subject: "Internship Offer – Tamizh Tech Private Limited ({letterNo})",
     body:
       "Dear {fullName},\n\nPlease find your Internship Offer Letter ({letterNo}) attached.\n\nVerify authenticity: {verifyUrl}\nContact: {email} | {phone}\n\nWarm regards,\n{signatoryBlock}",
   },
   FULL_TIME_OFFER: {
-    subject: "Offer of Employment \u2013 {designation} \u2013 Tamizh Tech Private Limited",
+    subject: "Offer of Employment – {designation} – Tamizh Tech Private Limited",
     body:
       "Dear {fullName},\n\nPlease find your Offer of Employment ({letterNo}) attached.\n\nVerify authenticity: {verifyUrl}\nContact: {email} | {phone}\n\nWarm regards,\n{signatoryBlock}",
   },
   INTERNSHIP_CERTIFICATE: {
-    subject: "Internship Certificate \u2013 Tamizh Tech Private Limited ({letterNo})",
+    subject: "Internship Certificate – Tamizh Tech Private Limited ({letterNo})",
     body:
       "Dear {fullName},\n\nPlease find your Internship Certificate ({letterNo}) attached.\n\nVerify authenticity: {verifyUrl}\nContact: {email} | {phone}\n\nWarm regards,\n{signatoryBlock}",
   },
   EXPERIENCE_CERTIFICATE: {
-    subject: "Experience Certificate \u2013 Tamizh Tech Private Limited ({letterNo})",
+    subject: "Experience Certificate – Tamizh Tech Private Limited ({letterNo})",
     body:
       "Dear {fullName},\n\nPlease find your Experience Certificate ({letterNo}) attached.\n\nVerify authenticity: {verifyUrl}\nContact: {email} | {phone}\n\nWarm regards,\n{signatoryBlock}",
   },
+  BONAFIDE_LETTER: {
+    subject: "Internship Bonafide Letter – Tamizh Tech Private Limited ({letterNo})",
+    body:
+      "Dear {fullName},\n\nPlease find your Internship Bonafide Certificate ({letterNo}) attached.\n\nVerify authenticity: {verifyUrl}\nContact: {email} | {phone}\n\nWarm regards,\n{signatoryBlock}",
+  },
 };
+
+export const DEFAULT_VERIFY_BASE_URL = "https://tamizhtech-erp.vercel.app";
 
 export const DEFAULT_LETTER_SETTINGS: Omit<
   LetterSettingsRecord,
@@ -209,6 +233,7 @@ export const DEFAULT_LETTER_SETTINGS: Omit<
   website: "www.tamizhtech.in",
   email: "office@tamizhtech.in",
   phone: "+91 81480 45030",
+  verifyBaseUrl: DEFAULT_VERIFY_BASE_URL,
   prefixesByType: { ...DEFAULT_PREFIX_BY_TYPE },
   signatories: DEFAULT_SIGNATORIES.map((s) => ({ ...s })),
   defaultSignatoryByType: {
@@ -216,6 +241,7 @@ export const DEFAULT_LETTER_SETTINGS: Omit<
     FULL_TIME_OFFER: "A",
     INTERNSHIP_CERTIFICATE: "A",
     EXPERIENCE_CERTIFICATE: "A",
+    BONAFIDE_LETTER: "A",
   },
   emailSettings: {
     fromName: "Tamizh Tech Private Limited",
@@ -229,6 +255,7 @@ export const DEFAULT_LETTER_SETTINGS: Omit<
     FULL_TIME_OFFER: { ...DEFAULT_EMAIL_TEMPLATES.FULL_TIME_OFFER },
     INTERNSHIP_CERTIFICATE: { ...DEFAULT_EMAIL_TEMPLATES.INTERNSHIP_CERTIFICATE },
     EXPERIENCE_CERTIFICATE: { ...DEFAULT_EMAIL_TEMPLATES.EXPERIENCE_CERTIFICATE },
+    BONAFIDE_LETTER: { ...DEFAULT_EMAIL_TEMPLATES.BONAFIDE_LETTER },
   },
   logoStorageKey: null,
   logoMimeType: null,
@@ -277,7 +304,6 @@ function mergeSignatories(
         designation: String(s.designation ?? prev?.designation ?? "").trim(),
         line3: String(s.line3 ?? prev?.line3 ?? "Authorized Signatory").trim(),
         line4: String(s.line4 ?? prev?.line4 ?? "Tamizh Tech Private Limited").trim(),
-        // Signature storage keys are ONLY updated by server asset upload / import
         signatureStorageKey:
           s.signatureStorageKey !== undefined
             ? s.signatureStorageKey
@@ -298,7 +324,6 @@ export async function getRawLetterSettings(): Promise<LetterSettingsRecord> {
     .collection(PEOPLE_COLLECTIONS.LETTER_SETTINGS)
     .findOne({ _id: "DEFAULT" as any });
 
-  // Migrate any legacy single-signature field into signatory A if needed
   let signatories = mergeSignatories(doc?.signatories);
   if (doc?.signatureStorageKey && signatories[0] && !signatories[0].signatureStorageKey) {
     signatories = signatories.map((s, idx) =>
@@ -327,6 +352,8 @@ export async function getRawLetterSettings(): Promise<LetterSettingsRecord> {
     website: doc?.website || DEFAULT_LETTER_SETTINGS.website,
     email: doc?.email || DEFAULT_LETTER_SETTINGS.email,
     phone: doc?.phone || DEFAULT_LETTER_SETTINGS.phone,
+    verifyBaseUrl:
+      doc?.verifyBaseUrl?.trim() || DEFAULT_LETTER_SETTINGS.verifyBaseUrl,
     prefixesByType: {
       ...DEFAULT_PREFIX_BY_TYPE,
       ...(doc?.prefixesByType || {}),
@@ -387,7 +414,6 @@ export async function updateLetterSettings(
       ? String(input.registeredOfficeAddress).trim()
       : existing.registeredOfficeAddress;
 
-  // Never trust client-supplied signatureStorageKey; preserve server-stored keys per signatory ID
   const cleanedSignatoriesInput = Array.isArray(input.signatories)
     ? input.signatories.map(({ signatureStorageKey: _ignored, ...rest }) => rest)
     : undefined;
@@ -403,6 +429,8 @@ export async function updateLetterSettings(
     website: input.website?.trim() || existing.website,
     email: input.email?.trim() || existing.email,
     phone: input.phone?.trim() || existing.phone,
+    verifyBaseUrl:
+      (input.verifyBaseUrl?.trim() || existing.verifyBaseUrl).replace(/\/+$/, ""),
     prefixesByType: {
       ...existing.prefixesByType,
       ...(input.prefixesByType || {}),
@@ -441,6 +469,7 @@ export async function updateLetterSettings(
     newData: {
       companyNameHeader: updateDoc.companyNameHeader,
       cin: updateDoc.cin,
+      verifyBaseUrl: updateDoc.verifyBaseUrl,
       signatoryCount: updateDoc.signatories.length,
     },
   });

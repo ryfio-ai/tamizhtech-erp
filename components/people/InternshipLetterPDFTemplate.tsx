@@ -273,14 +273,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   signatureImg: {
-    width: 120, // ~42-45 mm
-    height: 36,
+    width: 128, // ~45 mm at 72 pt/in, preserves aspect ratio
     objectFit: "contain",
     marginVertical: 2,
   },
   signatureImgSmall: {
-    width: 105,
-    height: 32,
+    width: 120,
     objectFit: "contain",
     marginVertical: 2,
   },
@@ -366,7 +364,11 @@ export function interpolateLetterTemplate(
   template: string,
   vars: Record<string, string>
 ): string {
-  return String(template || "").replace(/\{([a-zA-Z0-9_]+)\}/g, (_, key) =>
+  const cleaned = String(template || "")
+    .replace(/\\u2013/g, "–")
+    .replace(/\\u2019/g, "’")
+    .replace(/\\u00b7/g, "·");
+  return cleaned.replace(/\{([a-zA-Z0-9_]+)\}/g, (_, key) =>
     vars[key] !== undefined ? vars[key] : `{${key}}`
   );
 }
@@ -689,7 +691,7 @@ export function InternshipLetterPDFTemplate(props: OfficialLetterPdfProps) {
       { label: "Student Name", value: fullName },
       { label: "Register Number", value: registerNumber || "" },
       { label: "Institution", value: institutionFull },
-      { label: "Programme / Department", value: `${degree || ""} \u2013 ${department || ""}` },
+      { label: "Programme / Department", value: `${degree || ""} – ${department || ""}` },
       { label: "Year of Study", value: yearOfStudy || "" },
       { label: "Role", value: role || "" },
       { label: "Internship Period", value: periodWeeksText },
@@ -788,7 +790,7 @@ export function InternshipLetterPDFTemplate(props: OfficialLetterPdfProps) {
             <Text style={styles.boldText}>To</Text>
             <Text>{fullName}</Text>
             <Text>
-              {yearOfStudy} \u2013 {programmeDept}
+              {yearOfStudy} – {programmeDept}
             </Text>
             <Text>{institutionFull}</Text>
           </View>

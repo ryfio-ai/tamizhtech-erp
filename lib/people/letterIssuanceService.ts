@@ -1,10 +1,8 @@
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
-import React from "react";
 import { ObjectId } from "mongodb";
 import { put } from "@vercel/blob";
-import { renderToBuffer } from "@react-pdf/renderer";
 import QRCode from "qrcode";
 import prisma from "@/lib/prisma";
 import { getMongoDb } from "@/lib/mongodb";
@@ -17,6 +15,7 @@ import { readEncryptedPeopleDocument } from "@/lib/people/storage";
 import { getInternshipApplicationById } from "@/lib/people/internshipService";
 import {
   DEFAULT_PREFIX_BY_TYPE,
+  DEFAULT_VERIFY_BASE_URL,
   getRawLetterSettings,
   LETTER_DOCUMENT_TYPES,
   LetterDocumentType,
@@ -29,15 +28,16 @@ import {
   dispatchIssuedLetterEmail,
 } from "@/lib/people/letterEmailService";
 import {
-  lockPdfDisallowEditing,
+  lockPdfDisallowEditingWithKey,
   resolveSigningCertFromEnv,
   signPdfWithPkcs12,
 } from "@/lib/people/pdfSecurity";
 import {
-  InternshipLetterPDFTemplate,
+  buildFlattenedImageOnlyPdf,
+  cleanTemplateEscapes,
   OfficialLetterPdfProps,
   SalaryBreakupRow,
-} from "@/components/people/InternshipLetterPDFTemplate";
+} from "@/lib/people/rasterPdfEngine";
 
 export type IssuedLetterStatus =
   | "DRAFT"
@@ -47,6 +47,8 @@ export type IssuedLetterStatus =
   | "SUPERSEDED";
 
 export type OfferAcceptanceStatus = "OFFER_SENT" | "ACCEPTED" | "DECLINED" | "LAPSED";
+
+export type ConductGrade = "good" | "very good" | "excellent" | "exemplary";
 
 export interface LetterDraftPayload {
   documentType: LetterDocumentType;
@@ -62,7 +64,7 @@ export interface LetterDraftPayload {
   candidateEmail?: string | null;
   city?: string | null;
 
-  // Internship offer / certificate
+  // Internship offer / bonafide / certificate
   registerNumber?: string | null;
   institution?: string | null;
   degree?: string | null;
@@ -78,6 +80,7 @@ export interface LetterDraftPayload {
   showModeRow?: boolean;
   showStipendRow?: boolean;
   ndaRequired?: boolean;
+  bonafidePurpose?: string | null;
   projectsText?: string | null;
   projectSummary?: string | null;
   performanceText?: string | null;
@@ -161,12 +164,48 @@ export function formatModeDisplay(mode?: string | null): string | null {
   return mode;
 }
 
-export function resolvePublicBaseUrl(requestOrigin?: string): string {
-  const envUrl =
-    process.env.NEXT_PUBLIC_APP_URL ||
-    process.env.NEXTAUTH_URL ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "");
-  return (envUrl || requestOrigin || "https://erp.tamizhtech.in").replace(/\/+$/, "");
+export function resolveVerifyBaseUrl(
+  settings?: Pick<LetterSettingsRecord, "verifyBaseUrl"> | null,
+  requestOrigin?: string
+): string {
+  const configured = settings?.verifyBaseUrl?.trim();
+  const chosen = configured || DEFAULT_VERIFY_BASE_URL || requestOrigin || "https://tamizhtech-erp.vercel.app";
+  return chosen.replace(/\/+$/, "");
+}
+
+/**
+ * Checks that the configured public verify base URL responds before issuing an irreversible official document.
+ */
+export async function checkVerifyUrlReachable(verifyBaseUrl: string): Promise<{
+  ok: boolean;
+  statusCode?: number;
+  reason?: string;
+}> {
+  const probeUrl = `${verifyBaseUrl.replace(/\/+$/, "")}/api/v2/people/public/verify-letter/ping`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(probeUrl, {
+      method: "GET",
+      signal: controller.signal,
+      cache: "no-store",
+    });
+    if (res.status >= 500) {
+      return {
+        ok: false,
+        statusCode: res.status,
+        reason: `Verification endpoint returned HTTP ${res.status}`,
+      };
+    }
+    return { ok: true, statusCode: res.status };
+  } catch (err: any) {
+    return {
+      ok: false,
+      reason: err?.name === "AbortError" ? "Timed out after 5s" : err?.message || "Network error",
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function renderLetterBufferFromProps(
@@ -178,20 +217,30 @@ export async function renderLetterBufferFromProps(
   digitallySigned: boolean;
   signerSubject: string | null;
 }> {
-  const element = React.createElement(InternshipLetterPDFTemplate, props);
-  const rawBuffer = await renderToBuffer(element as any);
-  let working = Buffer.isBuffer(rawBuffer) ? rawBuffer : Buffer.from(rawBuffer);
+  // 1. Always render true 300 DPI image-only flattened PDF (zero extractable text, guilloche, diagonal microtext)
+  let working = buildFlattenedImageOnlyPdf(props);
+  let fileEncryptionKey: Buffer | undefined;
 
+  // 2. Apply AES-256 (V=5, R=6) permissions lock (disallow editing/copying/assembly)
   if (options?.applyEncryptionLock !== false) {
-    working = lockPdfDisallowEditing(working, process.env.PEOPLE_ENCRYPTION_KEY);
+    const locked = lockPdfDisallowEditingWithKey(working, process.env.PEOPLE_ENCRYPTION_KEY);
+    working = locked.pdf;
+    fileEncryptionKey = locked.fileEncryptionKey;
   }
 
+  // 3. Apply PAdES DocMDP P=1 digital signature when PKCS#12 DSC cert configured
   let digitallySigned = false;
   let signerSubject: string | null = null;
   if (options?.applyDigitalSignature !== false) {
     const cert = resolveSigningCertFromEnv();
     if (cert) {
-      const res = signPdfWithPkcs12(working, cert.p12Buffer, cert.password);
+      const res = signPdfWithPkcs12(
+        working,
+        cert.p12Buffer,
+        cert.password,
+        undefined,
+        fileEncryptionKey
+      );
       working = res.signedPdf;
       digitallySigned = true;
       signerSubject = res.signerCommonName;
@@ -213,11 +262,12 @@ export function validateLetterReadiness(
     missing.push("Registered Office Address (in Letterhead, Signatory & Email settings)");
   }
   if (!settings.cin?.trim()) missing.push("Company CIN");
+  if (!settings.verifyBaseUrl?.trim()) missing.push("Verify Base URL in Letterhead settings");
   if (!payload.salutation?.trim()) missing.push("Salutation (Mr./Ms./Dr.)");
   if (!payload.fullNameOnly?.trim()) missing.push("Candidate / Employee Name");
 
   const t = payload.documentType;
-  if (t === "INTERNSHIP_OFFER") {
+  if (t === "INTERNSHIP_OFFER" || t === "BONAFIDE_LETTER") {
     if (!payload.registerNumber?.trim()) missing.push("Register Number");
     if (!payload.institution?.trim()) missing.push("Institution");
     if (!payload.degree?.trim()) missing.push("Degree");
@@ -236,7 +286,11 @@ export function validateLetterReadiness(
     if (!payload.workLocation?.trim()) missing.push("Work Location");
     if (!payload.dateOfJoining?.trim()) missing.push("Date of Joining");
     if (!payload.employmentType?.trim()) missing.push("Employment Type");
-    if (payload.annualCtcDigits === undefined || payload.annualCtcDigits === null || Number(payload.annualCtcDigits) <= 0) {
+    if (
+      payload.annualCtcDigits === undefined ||
+      payload.annualCtcDigits === null ||
+      Number(payload.annualCtcDigits) <= 0
+    ) {
       missing.push("Annual CTC (in figures)");
     }
     if (!payload.annualCtcWords?.trim()) missing.push("Annual CTC (in words)");
@@ -348,9 +402,10 @@ export async function prefillLetterDraftData(params: {
     ? app.tasks.map((t: any) => t.title).filter(Boolean).join(", ")
     : "";
 
-  const perfText = app?.evaluation?.totalScore !== undefined
-    ? `${app.evaluation.totalScore}/100 (Grade ${app.evaluation.grade || "A"})`
-    : "";
+  const perfText =
+    app?.evaluation?.totalScore !== undefined
+      ? `${app.evaluation.totalScore}/100 (Grade ${app.evaluation.grade || "A"})`
+      : "";
 
   const prefill: LetterDraftPayload = {
     documentType: params.documentType,
@@ -384,11 +439,12 @@ export async function prefillLetterDraftData(params: {
     showModeRow: true,
     showStipendRow: true,
     ndaRequired: true,
+    bonafidePurpose: "academic college records and permission",
     projectsText: projectNames,
     projectSummary: projectNames,
     performanceText: perfText,
     showPerformanceRow: Boolean(perfText),
-    conductText: "exemplary discipline, eagerness to learn, and professional conduct",
+    conductText: "good",
     completedOverrideNote: "",
 
     designation: hrEmp?.designation || person?.designation || "",
@@ -400,7 +456,7 @@ export async function prefillLetterDraftData(params: {
     probationPeriod: "6 Months",
     noticePeriod: "60 Days",
     reportingTo: "Founder & Managing Director",
-    workingDaysHours: "Monday to Saturday, 9:30 AM \u2013 6:00 PM",
+    workingDaysHours: "Monday to Saturday, 9:30 AM – 6:00 PM",
     acceptBy: "",
     salaryBreakupRows: [],
 
@@ -455,11 +511,17 @@ export async function saveLetterDraft(
     applicationId: input.applicationId || null,
     hrEmployeeId: input.hrEmployeeId || null,
     reissueOfLetterId: input.reissueOfLetterId || null,
-    signatoryChoice: input.signatoryChoice || settings.defaultSignatoryByType[input.documentType] || "A",
+    signatoryChoice:
+      input.signatoryChoice ||
+      settings.defaultSignatoryByType[input.documentType] ||
+      "A",
     draftData: {
       ...input,
+      conductText: input.conductText || "good",
       signatoryChoice:
-        input.signatoryChoice || settings.defaultSignatoryByType[input.documentType] || "A",
+        input.signatoryChoice ||
+        settings.defaultSignatoryByType[input.documentType] ||
+        "A",
     },
     candidateName: [input.salutation, input.fullNameOnly].filter(Boolean).join(" "),
     updatedBy: actor.userId,
@@ -480,7 +542,10 @@ export async function saveLetterDraft(
       userId: actor.userId,
       action: "LETTER_DRAFT_UPDATED",
       entityId: input.draftId,
-      newData: { documentType: input.documentType, candidateName: normalizedDraft.candidateName },
+      newData: {
+        documentType: input.documentType,
+        candidateName: normalizedDraft.candidateName,
+      },
     });
     return { id: input.draftId, status: "DRAFT" as const, letterNo: null };
   }
@@ -491,7 +556,9 @@ export async function saveLetterDraft(
     verificationId: null,
     status: "DRAFT" as IssuedLetterStatus,
     offerAcceptanceStatus:
-      input.documentType === "FULL_TIME_OFFER" ? ("OFFER_SENT" as OfferAcceptanceStatus) : null,
+      input.documentType === "FULL_TIME_OFFER"
+        ? ("OFFER_SENT" as OfferAcceptanceStatus)
+        : null,
     snapshot: null,
     pdfStorageKey: null,
     sha256Hash: null,
@@ -510,13 +577,16 @@ export async function saveLetterDraft(
     userId: actor.userId,
     action: "LETTER_DRAFT_CREATED",
     entityId: res.insertedId.toString(),
-    newData: { documentType: input.documentType, candidateName: normalizedDraft.candidateName },
+    newData: {
+      documentType: input.documentType,
+      candidateName: normalizedDraft.candidateName,
+    },
   });
 
   return { id: res.insertedId.toString(), status: "DRAFT" as const, letterNo: null };
 }
 
-function buildPdfPropsFromPayload(params: {
+export function buildPdfPropsFromPayload(params: {
   payload: LetterDraftPayload;
   settings: LetterSettingsRecord;
   letterNo: string;
@@ -570,11 +640,12 @@ function buildPdfPropsFromPayload(params: {
     showModeRow: payload.showModeRow !== false,
     showStipendRow: payload.showStipendRow !== false,
     ndaRequired: payload.ndaRequired !== false,
+    bonafidePurpose: payload.bonafidePurpose || "",
     projectsText: payload.projectsText || "",
     projectSummary: payload.projectSummary || payload.projectsText || "",
     performanceText: payload.performanceText || "",
     showPerformanceRow: Boolean(payload.showPerformanceRow && payload.performanceText),
-    conductText: payload.conductText || "good conduct and professionalism",
+    conductText: payload.conductText || "good",
     designation: payload.designation || "",
     workLocation: payload.workLocation || "",
     dateOfJoiningFormatted: formatLongDateDDMonthYYYY(payload.dateOfJoining),
@@ -595,7 +666,7 @@ function buildPdfPropsFromPayload(params: {
 }
 
 /**
- * Generates unnumbered DRAFT – NOT VALID PDF preview.
+ * Generates unnumbered DRAFT – NOT VALID 300 DPI flattened PDF preview.
  * NEVER resolves real signature PNGs and NEVER assigns a letterNo or QR code.
  */
 export async function renderDraftPreviewPdf(
@@ -671,7 +742,7 @@ export async function getDraftPreviewAndEmailBundle(
     [dData.salutation, dData.fullNameOnly].filter(Boolean).join(" ") ||
     doc.candidateName ||
     "";
-  const baseUrl = resolvePublicBaseUrl(origin);
+  const baseUrl = resolveVerifyBaseUrl(settings, origin);
   const previewVerifyUrl = doc.verificationId
     ? `${baseUrl}/people-public/verify/letter/${doc.verificationId}`
     : `${baseUrl}/people-public/verify/letter/<assigned-on-approval>`;
@@ -679,7 +750,12 @@ export async function getDraftPreviewAndEmailBundle(
   const emailPreview = buildLetterEmailDraftContent({
     settings,
     documentType: doc.documentType as LetterDocumentType,
-    letterNo: doc.letterNo || `${(settings.prefixesByType[doc.documentType as LetterDocumentType] || DEFAULT_PREFIX_BY_TYPE.INTERNSHIP_OFFER).replace(/\{YYYY\}/g, String(new Date().getUTCFullYear()))}XXXX`,
+    letterNo:
+      doc.letterNo ||
+      `${(
+        settings.prefixesByType[doc.documentType as LetterDocumentType] ||
+        DEFAULT_PREFIX_BY_TYPE.INTERNSHIP_OFFER
+      ).replace(/\{YYYY\}/g, String(new Date().getUTCFullYear()))}XXXX`,
     fullName,
     designation: dData.designation || dData.role || doc.snapshot?.role || "",
     verifyUrl: previewVerifyUrl,
@@ -783,8 +859,10 @@ async function saveEncryptedIssuedPdf(params: {
 
 /**
  * Manual Super Admin approval ONLY.
- * Allocates unique letterNo, renders final PDF with encrypted signatory image(s),
- * hashes & stores encrypted PDF, and ONLY emails if sendEmail === true.
+ * 1. Validates fields & checks Verify Base URL responds before consuming a sequence number.
+ * 2. Allocates unique letterNo, renders 300 DPI flattened PDF with encrypted signatory image(s),
+ *    applies AES-256 permissions + optional PAdES DocMDP P=1, hashes SHA-256 & stores encrypted PDF.
+ * 3. Sends email ONLY if sendEmail === true.
  */
 export async function approveLetterDraft(params: {
   letterId: string;
@@ -797,6 +875,7 @@ export async function approveLetterDraft(params: {
     body?: string;
   };
   requestOrigin?: string;
+  skipVerifyReachabilityCheck?: boolean;
   actor: { userId: string; name?: string | null };
 }) {
   await ensurePeopleIndexes();
@@ -830,6 +909,16 @@ export async function approveLetterDraft(params: {
     throw err;
   }
 
+  const baseUrl = resolveVerifyBaseUrl(settings, params.requestOrigin);
+  if (!params.skipVerifyReachabilityCheck) {
+    const reach = await checkVerifyUrlReachable(baseUrl);
+    if (!reach.ok) {
+      throw new Error(
+        `Issuing blocked: Verify Base URL (${baseUrl}) did not respond (${reach.reason || "unreachable"}). Update Verify Base URL in Letterhead & Email settings.`
+      );
+    }
+  }
+
   const issueDate = new Date();
   const issueDateFormatted = formatLongDateDDMonthYYYY(issueDate);
   const letterNo = await allocateNextLetterNumber(
@@ -838,10 +927,10 @@ export async function approveLetterDraft(params: {
     issueDate
   );
   const verificationId = crypto.randomBytes(12).toString("hex");
-  const verifyUrl = `${resolvePublicBaseUrl(params.requestOrigin)}/people-public/verify/letter/${verificationId}`;
+  const verifyUrl = `${baseUrl}/people-public/verify/letter/${verificationId}`;
   const qrDataUri = await QRCode.toDataURL(verifyUrl, {
     margin: 1,
-    width: 240,
+    width: 260,
     errorCorrectionLevel: "M",
   });
 
@@ -849,7 +938,7 @@ export async function approveLetterDraft(params: {
   const assets = await resolveServerLetterVisualAssets(
     settings,
     signatoryChoice,
-    true // Composite encrypted signature image(s) server-side ONLY after manual approval!
+    true
   );
 
   const props = buildPdfPropsFromPayload({
@@ -881,7 +970,8 @@ export async function approveLetterDraft(params: {
 
   const fullName = [payload.salutation, payload.fullNameOnly].filter(Boolean).join(" ");
   const periodText =
-    payload.documentType === "INTERNSHIP_OFFER"
+    payload.documentType === "INTERNSHIP_OFFER" ||
+    payload.documentType === "BONAFIDE_LETTER"
       ? `${payload.durationWeeks || 0} Weeks, commencing from ${formatLongDateDDMonthYYYY(payload.startDate)}`
       : payload.documentType === "FULL_TIME_OFFER"
       ? `Joining ${formatLongDateDDMonthYYYY(payload.dateOfJoining)}`
@@ -907,14 +997,14 @@ export async function approveLetterDraft(params: {
     studentDisplayName: fullName,
     institutionOrDesignation:
       payload.documentType === "INTERNSHIP_OFFER" ||
-      payload.documentType === "INTERNSHIP_CERTIFICATE"
+      payload.documentType === "INTERNSHIP_CERTIFICATE" ||
+      payload.documentType === "BONAFIDE_LETTER"
         ? institutionOrCompany
         : `${payload.designation || ""} (${payload.department || ""})`,
     role: payload.role || payload.designation || "",
     periodText,
     issueDateFormatted,
     signedByText,
-    // Keep internal register number / salary strictly out of public verify response!
     registerNumberInternal: payload.registerNumber || null,
   };
 
@@ -1034,7 +1124,13 @@ export async function approveLetterDraft(params: {
           userId: params.actor.userId,
           action: "LETTER_EMAIL_SENT",
           entityId: params.letterId,
-          newData: { letterNo, to: sentTo, cc: dispatch.cc, bcc: dispatch.bcc, messageId: emailMessageId },
+          newData: {
+            letterNo,
+            to: sentTo,
+            cc: dispatch.cc,
+            bcc: dispatch.bcc,
+            messageId: emailMessageId,
+          },
         });
       } else {
         finalStatus = "APPROVED_NOT_SENT";
@@ -1080,10 +1176,6 @@ export async function approveLetterDraft(params: {
   };
 }
 
-/**
- * Retry send or Resend on an already-issued letter.
- * Reuses the EXACT stored PDF bytes & existing letterNo (never allocates a new number).
- */
 export async function sendOrResendIssuedLetter(params: {
   letterId: string;
   emailOverrides?: {
@@ -1103,12 +1195,8 @@ export async function sendOrResendIssuedLetter(params: {
     _id: new ObjectId(params.letterId),
   });
   if (!doc) throw new Error("Letter not found.");
-  if (doc.status === "DRAFT") {
-    throw new Error("Drafts must be approved before emailing.");
-  }
-  if (doc.status === "REVOKED") {
-    throw new Error("Cannot email a REVOKED letter.");
-  }
+  if (doc.status === "DRAFT") throw new Error("Drafts must be approved before emailing.");
+  if (doc.status === "REVOKED") throw new Error("Cannot email a REVOKED letter.");
 
   const stored = await readEncryptedPeopleDocument(doc.pdfStorageKey);
   if (!stored) throw new Error("Stored PDF not found.");
@@ -1126,7 +1214,7 @@ export async function sendOrResendIssuedLetter(params: {
   }
 
   const dData = (doc.draftData || {}) as LetterDraftPayload;
-  const verifyUrl = `${resolvePublicBaseUrl(params.requestOrigin)}/people-public/verify/letter/${doc.verificationId}`;
+  const verifyUrl = `${resolveVerifyBaseUrl(settings, params.requestOrigin)}/people-public/verify/letter/${doc.verificationId}`;
   const defaultEmail = buildLetterEmailDraftContent({
     settings,
     documentType: doc.documentType as LetterDocumentType,
@@ -1406,10 +1494,6 @@ export async function createReissueDraft(
   return draft;
 }
 
-/**
- * Strictly non-PII public verification payload for /people-public/verify/letter/[verificationId].
- * Never exposes phone, email, registerNumber, salary/CTC, address, or signature bytes/keys.
- */
 export function buildPublicVerificationView(doc: Record<string, any>) {
   const statusLabel =
     doc.status === "APPROVED_SENT" || doc.status === "APPROVED_NOT_SENT" || doc.status === "ISSUED"
@@ -1477,3 +1561,5 @@ export async function verifyUploadedPdfHash(
     letter: buildPublicVerificationView(matched),
   };
 }
+
+void cleanTemplateEscapes;

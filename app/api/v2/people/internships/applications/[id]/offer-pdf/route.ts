@@ -1,22 +1,19 @@
-import { NextRequest } from "next/server";
-import { logPeopleAudit, requirePeopleAccess } from "@/lib/people/auth";
+import { NextResponse } from "next/server";
+import { requirePeopleAccess } from "@/lib/people/auth";
 import { PEOPLE_ACTIONS } from "@/lib/people/config";
-import { renderInternshipLetterPdfResponse } from "@/lib/people/letterPdfHelper";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: { id: string } }
-) {
-  const auth = await requirePeopleAccess(PEOPLE_ACTIONS.INTERN_MANAGE, params.id);
+export async function GET() {
+  const auth = await requirePeopleAccess(PEOPLE_ACTIONS.INTERN_MANAGE);
   if (!auth.success) return auth.response;
 
-  await logPeopleAudit({
-    userId: auth.context.userId,
-    action: "INTERN_OFFER_PDF_GENERATED",
-    entityId: params.id,
-  });
-
-  return renderInternshipLetterPdfResponse(params.id, "OFFER");
+  return NextResponse.json(
+    {
+      success: false,
+      error:
+        "Retired. Use the new Letters & Certificates workflow (/api/v2/people/internships/letters).",
+    },
+    { status: 410 }
+  );
 }

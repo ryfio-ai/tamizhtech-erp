@@ -33,6 +33,8 @@ public/*sign*.png
 # Test & Debug
 coverage/
 backups/
+qa/
+qa/samples/
 *.tsbuildinfo
 test_delete_fix.ts
 test-script.js

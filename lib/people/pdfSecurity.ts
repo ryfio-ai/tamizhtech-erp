@@ -255,12 +255,320 @@ function encryptObjectDictionaryAndStreams(body: Buffer, objKey: Buffer): Buffer
   return Buffer.concat(chunks);
 }
 
+function aes256CbcNoPad(key: Buffer, iv: Buffer, data: Buffer): Buffer {
+  const cipher = crypto.createCipheriv("aes-256-cbc", key, iv);
+  cipher.setAutoPadding(false);
+  return Buffer.concat([cipher.update(data), cipher.final()]);
+}
+
+function aes256CbcEncryptWithIv(fileKey: Buffer, plaintext: Buffer): Buffer {
+  const iv = crypto.randomBytes(16);
+  const cipher = crypto.createCipheriv("aes-256-cbc", fileKey, iv);
+  return Buffer.concat([iv, cipher.update(plaintext), cipher.final()]);
+}
+
+export function aes256CbcDecryptWithIv(fileKey: Buffer, ciphertext: Buffer): Buffer {
+  const iv = ciphertext.subarray(0, 16);
+  const body = ciphertext.subarray(16);
+  const decipher = crypto.createDecipheriv("aes-256-cbc", fileKey, iv);
+  return Buffer.concat([decipher.update(body), decipher.final()]);
+}
+
 /**
- * Applies PDF Standard Security Handler (128-bit RC4, V=2, R=3) with empty userPassword
- * (no open password prompt) and Permissions P = -1340 (allows viewing & high-res printing,
- * disallows modifying/editing, copying, annotations, forms, and page assembly).
+ * ISO 32000-2 Algorithm 2.B (Hash_R6) key derivation for PDF 2.0 AES-256 encryption.
  */
+export function hashPdf20R6(
+  passwordUtf8: Buffer,
+  salt8: Buffer,
+  u48: Buffer | null
+): Buffer {
+  const truncatedPwd = passwordUtf8.subarray(0, 127);
+  const initialInput = u48
+    ? Buffer.concat([truncatedPwd, salt8, u48])
+    : Buffer.concat([truncatedPwd, salt8]);
+  let k = crypto.createHash("sha256").update(initialInput).digest();
+
+  for (let round = 0; ; round++) {
+    const unit = u48
+      ? Buffer.concat([truncatedPwd, k, u48])
+      : Buffer.concat([truncatedPwd, k]);
+    const k1 = Buffer.concat(Array(64).fill(unit));
+    const aesKey = k.subarray(0, 16);
+    const aesIv = k.subarray(16, 32);
+    const cipher = crypto.createCipheriv("aes-128-cbc", aesKey, aesIv);
+    cipher.setAutoPadding(false);
+    const e = Buffer.concat([cipher.update(k1), cipher.final()]);
+
+    let rem = 0;
+    for (let i = 0; i < 16; i++) {
+      rem = (rem * 256 + e[i]) % 3;
+    }
+    const alg = rem === 0 ? "sha256" : rem === 1 ? "sha384" : "sha512";
+    k = crypto.createHash(alg).update(e).digest();
+
+    const roundNum = round + 1;
+    if (roundNum >= 64 && e[e.length - 1] <= roundNum - 32) {
+      break;
+    }
+    if (roundNum >= 255) break;
+  }
+  return k.subarray(0, 32);
+}
+
+function encryptObjectDictionaryAndStreamsAes256(
+  body: Buffer,
+  fileKey: Buffer
+): Buffer {
+  const chunks: Buffer[] = [];
+  let i = 0;
+  let updatedDictLengthValue: number | null = null;
+
+  // Pre-scan if object has a stream so we can adjust /Length before rewriting dict
+  const streamKwIdx = (() => {
+    const rawStr = body.toString("latin1");
+    const m = rawStr.match(/\bstream(?:\r\n|\n)/);
+    return m && m.index !== undefined ? m.index : -1;
+  })();
+
+  let encryptedStreamBuf: Buffer | null = null;
+  let streamHeaderEnd = -1;
+  let streamTrailingIdx = -1;
+  if (streamKwIdx !== -1) {
+    let sStart = streamKwIdx + 6;
+    if (body[sStart] === 0x0d && body[sStart + 1] === 0x0a) sStart += 2;
+    else if (body[sStart] === 0x0a) sStart += 1;
+    const endIdx = body.indexOf(Buffer.from("endstream", "ascii"), sStart);
+    if (endIdx !== -1) {
+      let sEnd = endIdx;
+      if (sEnd >= 2 && body[sEnd - 2] === 0x0d && body[sEnd - 1] === 0x0a) sEnd -= 2;
+      else if (sEnd >= 1 && (body[sEnd - 1] === 0x0a || body[sEnd - 1] === 0x0d)) sEnd -= 1;
+      encryptedStreamBuf = aes256CbcEncryptWithIv(fileKey, body.subarray(sStart, sEnd));
+      updatedDictLengthValue = encryptedStreamBuf.length;
+      streamHeaderEnd = sStart;
+      streamTrailingIdx = endIdx;
+    }
+  }
+
+  let effectivePrefix =
+    streamKwIdx !== -1 && updatedDictLengthValue !== null
+      ? body.subarray(0, streamKwIdx)
+      : body;
+
+  if (updatedDictLengthValue !== null) {
+    const dictStr = effectivePrefix
+      .toString("latin1")
+      .replace(/(\/Length\s+)\d+/, `$1${updatedDictLengthValue}`);
+    effectivePrefix = Buffer.from(dictStr, "latin1");
+  }
+
+  while (i < effectivePrefix.length) {
+    const b = effectivePrefix[i];
+    if (b === 0x25) {
+      const nl = effectivePrefix.indexOf(0x0a, i);
+      const end = nl === -1 ? effectivePrefix.length : nl + 1;
+      chunks.push(effectivePrefix.subarray(i, end));
+      i = end;
+      continue;
+    }
+    if (b === 0x3c && effectivePrefix[i + 1] === 0x3c) {
+      chunks.push(effectivePrefix.subarray(i, i + 2));
+      i += 2;
+      continue;
+    }
+    if (b === 0x3e && effectivePrefix[i + 1] === 0x3e) {
+      chunks.push(effectivePrefix.subarray(i, i + 2));
+      i += 2;
+      continue;
+    }
+    if (b === 0x3c) {
+      const close = effectivePrefix.indexOf(0x3e, i + 1);
+      if (close !== -1) {
+        const hexText = effectivePrefix
+          .subarray(i + 1, close)
+          .toString("ascii")
+          .replace(/\s+/g, "");
+        const paddedHex = hexText.length % 2 === 1 ? `${hexText}0` : hexText;
+        const enc = aes256CbcEncryptWithIv(fileKey, Buffer.from(paddedHex, "hex"));
+        chunks.push(Buffer.from(`<${enc.toString("hex")}>`, "ascii"));
+        i = close + 1;
+        continue;
+      }
+    }
+    if (b === 0x28) {
+      const { raw, nextIdx } = parsePdfLiteralString(effectivePrefix, i);
+      const enc = aes256CbcEncryptWithIv(fileKey, raw);
+      chunks.push(encodePdfLiteral(enc));
+      i = nextIdx;
+      continue;
+    }
+    chunks.push(effectivePrefix.subarray(i, i + 1));
+    i++;
+  }
+
+  if (encryptedStreamBuf && streamHeaderEnd !== -1 && streamTrailingIdx !== -1) {
+    chunks.push(Buffer.from("stream\n", "ascii"));
+    chunks.push(encryptedStreamBuf);
+    chunks.push(Buffer.from("\nendstream", "ascii"));
+    chunks.push(body.subarray(streamTrailingIdx + "endstream".length));
+  }
+
+  return Buffer.concat(chunks);
+}
+
+/**
+ * Applies PDF 2.0 AES-256 Standard Security Handler (V=5, R=6, /CFM /AESV3, 256-bit key)
+ * with empty userPassword (no prompt to view/print) and Permissions P = -1340
+ * (allows high-res printing & accessibility; disallows modifying/editing, copying,
+ * annotations, form filling, and page assembly).
+ */
+export function lockPdfDisallowEditingWithKey(
+  pdfBuffer: Buffer,
+  ownerPasswordSecret?: string
+): { pdf: Buffer; fileEncryptionKey: Buffer } {
+  const latin = pdfBuffer.toString("latin1");
+  const xrefPos = latin.lastIndexOf("\nxref\n");
+  if (xrefPos === -1) {
+    throw new Error("Invalid PDF structure for AES-256 locking.");
+  }
+
+  const trailerMatch = latin.slice(xrefPos).match(/trailer\s*<<([\s\S]*?)>>/);
+  if (!trailerMatch) throw new Error("Missing PDF trailer.");
+
+  const rootMatch = trailerMatch[1].match(/\/Root\s+(\d+\s+\d+\s+R)/);
+  const infoMatch = trailerMatch[1].match(/\/Info\s+(\d+\s+\d+\s+R)/);
+  if (!rootMatch) throw new Error("Missing /Root reference in PDF trailer.");
+
+  const idMatch = trailerMatch[1].match(/\/ID\s*\[\s*<([0-9a-fA-F]+)>/);
+  const fileId = idMatch
+    ? Buffer.from(idMatch[1], "hex")
+    : crypto.randomBytes(16);
+
+  const permissions = -1340; // Allows printing; disallows editing/copying/assembly
+  const fileKey = crypto.randomBytes(32);
+
+  const uValidationSalt = crypto.randomBytes(8);
+  const uKeySalt = crypto.randomBytes(8);
+  const uHash = hashPdf20R6(Buffer.alloc(0), uValidationSalt, null);
+  const uValue = Buffer.concat([uHash, uValidationSalt, uKeySalt]); // 48 bytes
+  const uKeyHash = hashPdf20R6(Buffer.alloc(0), uKeySalt, null);
+  const ueValue = aes256CbcNoPad(uKeyHash, Buffer.alloc(16, 0), fileKey); // 32 bytes
+
+  const ownerPwd = Buffer.from(
+    ownerPasswordSecret || crypto.randomBytes(24).toString("hex"),
+    "utf8"
+  );
+  const oValidationSalt = crypto.randomBytes(8);
+  const oKeySalt = crypto.randomBytes(8);
+  const oHash = hashPdf20R6(ownerPwd, oValidationSalt, uValue);
+  const oValue = Buffer.concat([oHash, oValidationSalt, oKeySalt]); // 48 bytes
+  const oKeyHash = hashPdf20R6(ownerPwd, oKeySalt, uValue);
+  const oeValue = aes256CbcNoPad(oKeyHash, Buffer.alloc(16, 0), fileKey); // 32 bytes
+
+  const permsPlain = Buffer.alloc(16);
+  permsPlain.writeInt32LE(permissions, 0);
+  permsPlain.writeUInt32LE(0xffffffff, 4);
+  permsPlain[8] = 0x54; // EncryptMetadata = 'T'
+  permsPlain[9] = 0x61; // 'a'
+  permsPlain[10] = 0x64; // 'd'
+  permsPlain[11] = 0x62; // 'b'
+  crypto.randomBytes(4).copy(permsPlain, 12);
+  const ecb = crypto.createCipheriv("aes-256-ecb", fileKey, null);
+  ecb.setAutoPadding(false);
+  const permsEnc = Buffer.concat([ecb.update(permsPlain), ecb.final()]);
+
+  const objRegex = /(\d+)\s+(\d+)\s+obj\b/g;
+  const bodyLatin = latin.slice(0, xrefPos);
+  const objHeaders: Array<{ num: number; gen: number; start: number; bodyStart: number }> = [];
+  let maxNum = 0;
+  let m: RegExpExecArray | null;
+  while ((m = objRegex.exec(bodyLatin)) !== null) {
+    const num = Number(m[1]);
+    const gen = Number(m[2]);
+    if (num > maxNum) maxNum = num;
+    objHeaders.push({ num, gen, start: m.index, bodyStart: m.index + m[0].length });
+  }
+
+  const objects: Array<{ num: number; gen: number; rawBody: Buffer }> = [];
+  for (const h of objHeaders) {
+    const endIdx = bodyLatin.indexOf("\nendobj", h.bodyStart);
+    const altEnd = endIdx !== -1 ? endIdx : bodyLatin.indexOf("endobj", h.bodyStart);
+    if (altEnd === -1) continue;
+    const rawSlice = pdfBuffer.subarray(h.bodyStart, altEnd);
+    const encryptedBody = encryptObjectDictionaryAndStreamsAes256(rawSlice, fileKey);
+    objects.push({ num: h.num, gen: h.gen, rawBody: encryptedBody });
+  }
+
+  const encryptObjNum = maxNum + 1;
+  const firstObjIdx = objHeaders[0]?.start ?? 0;
+  const rawHeader =
+    firstObjIdx > 0
+      ? pdfBuffer.subarray(0, firstObjIdx).toString("latin1").replace(/%PDF-1\.[0-6]/, "%PDF-1.7")
+      : "%PDF-1.7\n";
+  const prefix = Buffer.from(rawHeader, "latin1");
+
+  const parts: Buffer[] = [prefix];
+  let cursor = prefix.length;
+  const offsets = new Map<number, { offset: number; gen: number }>();
+
+  for (const obj of objects) {
+    offsets.set(obj.num, { offset: cursor, gen: obj.gen });
+    const head = Buffer.from(`${obj.num} ${obj.gen} obj`, "ascii");
+    const tail = Buffer.from("\nendobj\n", "ascii");
+    parts.push(head, obj.rawBody, tail);
+    cursor += head.length + obj.rawBody.length + tail.length;
+  }
+
+  offsets.set(encryptObjNum, { offset: cursor, gen: 0 });
+  const encryptBody = Buffer.from(
+    `${encryptObjNum} 0 obj\n<<\n` +
+      `/Filter /Standard\n/V 5\n/R 6\n/Length 256\n/P ${permissions}\n` +
+      `/CF << /StdCF << /AuthEvent /DocOpen /CFM /AESV3 /Length 32 >> >>\n` +
+      `/StmF /StdCF\n/StrF /StdCF\n` +
+      `/O <${oValue.toString("hex")}>\n` +
+      `/U <${uValue.toString("hex")}>\n` +
+      `/OE <${oeValue.toString("hex")}>\n` +
+      `/UE <${ueValue.toString("hex")}>\n` +
+      `/Perms <${permsEnc.toString("hex")}>\n` +
+      `>>\nendobj\n`,
+    "ascii"
+  );
+  parts.push(encryptBody);
+  cursor += encryptBody.length;
+
+  const size = encryptObjNum + 1;
+  const xrefStart = cursor;
+  const xrefLines = [`xref\n0 ${size}\n0000000000 65535 f \n`];
+  for (let n = 1; n < size; n++) {
+    const entry = offsets.get(n);
+    if (entry) {
+      xrefLines.push(
+        `${String(entry.offset).padStart(10, "0")} ${String(entry.gen).padStart(5, "0")} n \n`
+      );
+    } else {
+      xrefLines.push("0000000000 65535 f \n");
+    }
+  }
+
+  const fileIdHex = fileId.toString("hex");
+  const infoLine = infoMatch ? `/Info ${infoMatch[1]}\n` : "";
+  const trailerText =
+    `trailer\n<<\n/Size ${size}\n/Root ${rootMatch[1]}\n${infoLine}/Encrypt ${encryptObjNum} 0 R\n/ID [<${fileIdHex}> <${fileIdHex}>]\n>>\nstartxref\n${xrefStart}\n%%EOF\n`;
+
+  parts.push(Buffer.from(xrefLines.join("") + trailerText, "ascii"));
+  return { pdf: Buffer.concat(parts), fileEncryptionKey: fileKey };
+}
+
 export function lockPdfDisallowEditing(
+  pdfBuffer: Buffer,
+  ownerPasswordSecret?: string
+): Buffer {
+  return lockPdfDisallowEditingWithKey(pdfBuffer, ownerPasswordSecret).pdf;
+}
+
+/**
+ * Legacy helper retained only for backwards compatibility; use AES-256 lockPdfDisallowEditing above.
+ */
+export function lockPdfRc4Legacy(
   pdfBuffer: Buffer,
   ownerPasswordSecret?: string
 ): Buffer {
@@ -280,7 +588,7 @@ export function lockPdfDisallowEditing(
     ? Buffer.from(idMatch[1], "hex")
     : crypto.randomBytes(16);
 
-  const permissions = -1340; // Allow high-res print & accessibility; disallow editing/modifying/copying
+  const permissions = -1340;
   const ownerPwd = ownerPasswordSecret || crypto.randomBytes(24).toString("hex");
   const oValue = computePdfOwnerValue(ownerPwd, "");
   const encKey = computePdfEncryptionKey("", oValue, permissions, fileId);
@@ -305,11 +613,9 @@ export function lockPdfDisallowEditing(
   }
 
   const encryptObjNum = maxNum + 1;
-  const headerMatch = pdfBuffer.subarray(0, 24);
   const firstObjIdx = bodyLatin.search(/\d+\s+\d+\s+obj\b/);
   const prefix =
     firstObjIdx > 0 ? pdfBuffer.subarray(0, firstObjIdx) : Buffer.from("%PDF-1.3\n", "latin1");
-  void headerMatch;
 
   const parts: Buffer[] = [prefix];
   let cursor = prefix.length;
@@ -802,7 +1108,8 @@ export function signPdfWithPkcs12(
   pdfBuffer: Buffer,
   p12Buffer: Buffer,
   password: string,
-  reason = "Authorized Official Letter Issued by Tamizh Tech Private Limited"
+  reason = "Authorized Official Letter Issued by Tamizh Tech Private Limited",
+  encryptionFileKey?: Buffer
 ): { signedPdf: Buffer; signerCommonName: string } {
   const { privateKey, certificatesDer, signerCommonName } = extractCredentialsFromPkcs12(
     p12Buffer,
@@ -842,21 +1149,27 @@ export function signPdfWithPkcs12(
   const byteRangePlaceholder = "/ByteRange [0000000000 0000000000 0000000000 0000000000]";
   const contentsPlaceholder = `<${"0".repeat(placeholderHexLen)}>`;
 
+  const encPdfStr = (s: string) => {
+    const clean = s.replace(/[()\\]/g, "");
+    if (!encryptionFileKey) return Buffer.from(`(${clean})`, "latin1");
+    return encodePdfLiteral(aes256CbcEncryptWithIv(encryptionFileKey, Buffer.from(clean, "latin1")));
+  };
+
   const sigDict =
     `${sigObjNum} 0 obj\n<<\n` +
     `/Type /Sig\n/Filter /Adobe.PPKLite\n/SubFilter /ETSI.CAdES.detached\n` +
     `${byteRangePlaceholder}\n` +
     `/Contents ${contentsPlaceholder}\n` +
-    `/Name (${signerCommonName.replace(/[()\\]/g, "")})\n` +
-    `/Reason (${reason.replace(/[()\\]/g, "")})\n` +
-    `/Location (Coimbatore, India)\n` +
+    `/Name ${encPdfStr(signerCommonName).toString("latin1")}\n` +
+    `/Reason ${encPdfStr(reason).toString("latin1")}\n` +
+    `/Location ${encPdfStr("Coimbatore, India").toString("latin1")}\n` +
     `/Reference [<< /Type /SigRef /TransformMethod /DocMDP /TransformParams << /Type /TransformParams /P 1 /V /1.2 >> >>]\n` +
     `>>\nendobj\n`;
 
   const widgetDict =
     `${widgetObjNum} 0 obj\n<<\n` +
     `/Type /Annot\n/Subtype /Widget\n/FT /Sig\n/Rect [0 0 0 0]\n/F 132\n` +
-    `/T (TTPLAuthorizedSignature)\n/V ${sigObjNum} 0 R\n/P ${firstPageNum} 0 R\n` +
+    `/T ${encPdfStr("TTPLAuthorizedSignature").toString("latin1")}\n/V ${sigObjNum} 0 R\n/P ${firstPageNum} 0 R\n` +
     `>>\nendobj\n`;
 
   const cleanRootInner = rootBody

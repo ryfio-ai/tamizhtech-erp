@@ -30,6 +30,10 @@ export async function GET(
     );
   }
 
+  if (params.verificationId === "ping") {
+    return NextResponse.json({ success: true, ok: true });
+  }
+
   const data = await verifyIssuedLetterPublic(params.verificationId);
   if (!data) {
     return NextResponse.json(

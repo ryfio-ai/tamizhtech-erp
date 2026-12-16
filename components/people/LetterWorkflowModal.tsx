@@ -31,6 +31,7 @@ const DOC_TYPE_LABELS: Record<LetterDocumentType, string> = {
   FULL_TIME_OFFER: "Full-Time Offer Letter",
   INTERNSHIP_CERTIFICATE: "Internship Certificate",
   EXPERIENCE_CERTIFICATE: "Experience Certificate",
+  BONAFIDE_LETTER: "Bonafide Letter",
 };
 
 interface LetterWorkflowModalProps {
@@ -97,7 +98,7 @@ export function LetterWorkflowModal({
     projectSummary: "",
     performanceText: "",
     showPerformanceRow: false,
-    conductText: "exemplary discipline and professional conduct",
+    conductText: "good",
     completedOverrideNote: "",
     designation: "",
     workLocation: "Coimbatore",
@@ -390,6 +391,7 @@ export function LetterWorkflowModal({
                     <option value="FULL_TIME_OFFER">Full-Time Offer (TTPL/OFR)</option>
                     <option value="INTERNSHIP_CERTIFICATE">Internship Certificate (TTPL/ICERT)</option>
                     <option value="EXPERIENCE_CERTIFICATE">Experience Certificate (TTPL/EXP)</option>
+                    <option value="BONAFIDE_LETTER">Bonafide Letter (TTPL/BON)</option>
                   </select>
                 </div>
 
@@ -524,8 +526,9 @@ export function LetterWorkflowModal({
                 </div>
               )}
 
-              {/* INTERNSHIP_OFFER / INTERNSHIP_CERTIFICATE FIELDS */}
+              {/* INTERNSHIP_OFFER / BONAFIDE_LETTER / INTERNSHIP_CERTIFICATE FIELDS */}
               {(draft.documentType === "INTERNSHIP_OFFER" ||
+                draft.documentType === "BONAFIDE_LETTER" ||
                 draft.documentType === "INTERNSHIP_CERTIFICATE") && (
                 <div className="space-y-3 border-t pt-3">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -609,7 +612,8 @@ export function LetterWorkflowModal({
                     </div>
                   </div>
 
-                  {draft.documentType === "INTERNSHIP_OFFER" ? (
+                  {(draft.documentType === "INTERNSHIP_OFFER" ||
+                    draft.documentType === "BONAFIDE_LETTER") ? (
                     <div className="flex flex-wrap gap-4 items-center bg-slate-50 p-2.5 rounded border">
                       <label className="flex items-center gap-1.5">
                         <input
@@ -680,12 +684,18 @@ export function LetterWorkflowModal({
                       </div>
                       <div>
                         <Label className="text-xs">Conduct *</Label>
-                        <Input
-                          value={draft.conductText || ""}
+                        <select
+                          value={draft.conductText || "good"}
                           onChange={(e) =>
                             setDraft({ ...draft, conductText: e.target.value })
                           }
-                        />
+                          className="w-full h-9 rounded border bg-white px-2"
+                        >
+                          <option value="good">good</option>
+                          <option value="very good">very good</option>
+                          <option value="excellent">excellent</option>
+                          <option value="exemplary">exemplary</option>
+                        </select>
                       </div>
                       <div>
                         <Label className="text-xs">
@@ -950,13 +960,19 @@ export function LetterWorkflowModal({
                     </div>
                   )}
                   <div className="sm:col-span-3">
-                    <Label className="text-xs">Conduct Description *</Label>
-                    <Input
-                      value={draft.conductText || ""}
+                    <Label className="text-xs">Conduct (default: good) *</Label>
+                    <select
+                      value={draft.conductText || "good"}
                       onChange={(e) =>
                         setDraft({ ...draft, conductText: e.target.value })
                       }
-                    />
+                      className="w-full h-9 rounded border bg-white px-2"
+                    >
+                      <option value="good">good</option>
+                      <option value="very good">very good</option>
+                      <option value="excellent">excellent</option>
+                      <option value="exemplary">exemplary</option>
+                    </select>
                   </div>
                 </div>
               )}

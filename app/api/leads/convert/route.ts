@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { normalizeMobile, isValidMobile } from "@/lib/phone";
 import { generateClientCode } from "@/lib/sequence";
+import { requireAuth } from "@/lib/rbac";
 
 export const revalidate = 0;
 
@@ -17,6 +18,9 @@ export const revalidate = 0;
  */
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth("client.create");
+    if (!auth.success) return auth.response;
+
     const body = await req.json();
     const { leadId, name, phone, email, company, city, notes } = body;
 

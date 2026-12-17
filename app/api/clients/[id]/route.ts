@@ -3,9 +3,13 @@ import prisma from "@/lib/prisma";
 import { UpdateClientInput } from "@/types";
 import { normalizeMobile, isValidMobile } from "@/lib/phone";
 import { fromPaise } from "@/lib/money";
+import { requireAuth } from "@/lib/rbac";
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("client.read");
+    if (!auth.success) return auth.response;
+
     const client = await prisma.client.findUnique({
       where: { id: params.id },
       include: {
@@ -51,6 +55,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("client.update");
+    if (!auth.success) return auth.response;
+
     const body: any = await req.json();
 
     let mobileNormalized: string | undefined;
@@ -140,6 +147,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("client.delete");
+    if (!auth.success) return auth.response;
+
     const client = await prisma.client.findUnique({
       where: { id: params.id },
       include: {

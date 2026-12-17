@@ -3,9 +3,13 @@ import prisma from "@/lib/prisma";
 import { allocateInvoiceNoTx, generateDraftInvoiceNo } from "@/lib/sequence";
 import { getSystemSetting } from "@/lib/settings";
 import { roundMoney, safeAdd } from "@/lib/money";
+import { requireAuth } from "@/lib/rbac";
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("invoice.create");
+    if (!auth.success) return auth.response;
+
     const quotationId = params.id;
     const body = await req.json().catch(() => ({}));
     const { dueDate, status = "DRAFT" } = body;

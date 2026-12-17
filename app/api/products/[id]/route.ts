@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { normalizeProductName } from "@/lib/productUtils";
+import { requireAuth } from "@/lib/rbac";
 
 // GET /api/products/[id]
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("inventory.read");
+    if (!auth.success) return auth.response;
+
     const product = await prisma.product.findUnique({
       where: { id: params.id },
       include: {
@@ -30,6 +34,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 // PATCH /api/products/[id]
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("inventory.adjust");
+    if (!auth.success) return auth.response;
+
     const body = await req.json();
     const existing = await prisma.product.findUnique({ where: { id: params.id } });
     if (!existing) {
@@ -109,6 +116,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 // DELETE /api/products/[id] - Safe Archive / Soft Delete
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("inventory.adjust");
+    if (!auth.success) return auth.response;
+
     const product = await prisma.product.findUnique({
       where: { id: params.id },
       include: {

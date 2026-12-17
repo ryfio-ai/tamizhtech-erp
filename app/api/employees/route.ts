@@ -1,15 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { employeeSchema } from "@/lib/validations";
+import { requireAuth } from "@/lib/rbac";
 import { z } from "zod";
 
 export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireAuth("admin.users.manage");
+    if (!auth.success) return auth.response;
+
     const employees = await prisma.employee.findMany({
       include: {
-        user: true,
+        user: {
+          select: { id: true, name: true, email: true, role: true, status: true },
+        },
       },
       orderBy: { employeeId: 'asc' }
     });
@@ -27,6 +33,9 @@ import { generateEmployeeId } from "@/lib/sequence";
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth("admin.users.manage");
+    if (!auth.success) return auth.response;
+
     const body = await req.json();
     const validated = employeeSchema.parse(body);
 
@@ -51,7 +60,9 @@ export async function POST(req: NextRequest) {
         userId = user.id;
       }
 
-      // 2. Create Employee
+      const resolvedUserId = (userId || validated.userId || "").trim();
+
+      // 2. Create Employee — never write null userId; omit when empty so sparse unique allows multiple employees
       const employee = await tx.employee.create({
         data: {
           employeeId,
@@ -60,9 +71,13 @@ export async function POST(req: NextRequest) {
           designation: validated.designation,
           department: validated.department,
           status: validated.status || "ACTIVE",
-          userId: userId || validated.userId
+          ...(resolvedUserId ? { userId: resolvedUserId } : {}),
         },
-        include: { user: true }
+        include: {
+          user: {
+            select: { id: true, name: true, email: true, role: true, status: true },
+          },
+        },
       });
 
       return employee;

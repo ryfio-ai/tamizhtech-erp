@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { requireAuth } from "@/lib/rbac";
 
 // PATCH /api/payments/[id] - Reverse Payment (Compensating Ledger Movement)
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("payment.record");
+    if (!auth.success) return auth.response;
+
     const body = await req.json();
     const { action, reason } = body;
 
@@ -71,6 +75,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 // DELETE /api/payments/[id] - Safe Reversal alternative (preserves ledger)
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("payment.record");
+    if (!auth.success) return auth.response;
+
     const payment = await prisma.payment.findUnique({ where: { id: params.id } });
     if (!payment) {
       return NextResponse.json({ success: false, error: "Payment not found" }, { status: 404 });

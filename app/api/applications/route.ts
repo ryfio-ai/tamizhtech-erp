@@ -2,11 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { CreateApplicationInput } from "@/types";
 import { normalizeMobile } from "@/lib/phone";
+import { requireAuth } from "@/lib/rbac";
 
 export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireAuth();
+    if (!auth.success) return auth.response;
+
     const applications = await prisma.application.findMany({
       orderBy: { createdAt: 'desc' }
     });
@@ -24,6 +28,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth();
+    if (!auth.success) return auth.response;
+
     const body: CreateApplicationInput = await req.json();
 
     const count = await prisma.application.count();

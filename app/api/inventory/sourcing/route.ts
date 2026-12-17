@@ -4,9 +4,13 @@ import { generateSourcingNo } from "@/lib/sequence";
 import { recordStockMovement } from "@/lib/costService";
 import { roundMoney, toPaise, fromPaise } from "@/lib/money";
 import { invalidateStockCache } from "@/lib/cache";
+import { requireAuth } from "@/lib/rbac";
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireAuth("inventory.read");
+    if (!auth.success) return auth.response;
+
     const { searchParams } = new URL(req.url);
     const productId = searchParams.get("productId");
     const sourceType = searchParams.get("sourceType");
@@ -68,6 +72,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuth("inventory.adjust");
+    if (!auth.success) return auth.response;
+
     const body = await req.json();
     const {
       productId,

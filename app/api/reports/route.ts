@@ -2,11 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getProductInventoryStateAsOf } from "@/lib/costService";
 import { fromPaise } from "@/lib/money";
+import { requireAuth } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireAuth("reports.read");
+    if (!auth.success) return auth.response;
+
     const { searchParams } = new URL(req.url);
 
     // Default to current month if not provided

@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { roundMoney, toPaise } from "@/lib/money";
+import { requireAuth } from "@/lib/rbac";
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("reports.read");
+    if (!auth.success) return auth.response;
+
     const expense = await prisma.expense.findUnique({
       where: { id: params.id },
       include: {
@@ -26,6 +30,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("payment.record");
+    if (!auth.success) return auth.response;
+
     const body = await req.json();
     const { category, amount, description, paidTo, notes, status, referenceNo } = body;
 
@@ -65,6 +72,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
  */
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   try {
+    const auth = await requireAuth("payment.record");
+    if (!auth.success) return auth.response;
+
     const { searchParams } = new URL(req.url);
     const hardDelete = searchParams.get("hard") === "true";
 

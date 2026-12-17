@@ -365,7 +365,7 @@ export function PersonFormModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
             <DialogTitle>
               {isEdit
                 ? `Edit Profile — ${initialData.personNo}`

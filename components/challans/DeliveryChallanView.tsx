@@ -167,7 +167,10 @@ export function DeliveryChallanView({ challan, client }: DeliveryChallanViewProp
               }}
             />
             <div>
-              <h1 className="text-lg font-bold text-slate-900">TAMIZH TECH ROBOTICS COMPANY</h1>
+              <h1 className="text-lg font-bold text-slate-900">TAMIZH TECH PRIVATE LIMITED</h1>
+              <p className="text-[11px] font-semibold text-slate-700 mt-0.5">
+                CIN: U28299TZ2026PTC041878
+              </p>
               <p className="text-xs text-slate-500 mt-0.5">
                 Sri Vari Garden, 22, 3rd Cross, Kurumbapalayam, SSKulam, Sarcarsamakulam
               </p>
@@ -323,7 +326,7 @@ export function DeliveryChallanView({ challan, client }: DeliveryChallanViewProp
             1. This Delivery Challan / Gate Pass is an internal goods dispatch document and is NOT an invoice, sale deed, or proof of payment.
           </p>
           <p className="text-amber-800">
-            2. Goods dispatched under this challan remain the property of Tamizh Tech Robotics Company unless covered by a valid commercial tax invoice.
+            2. Goods dispatched under this challan remain the property of TAMIZH TECH PRIVATE LIMITED unless covered by a valid commercial tax invoice.
           </p>
           {challan.notes && (
             <p className="text-amber-900 font-semibold pt-1">
@@ -354,7 +357,7 @@ export function DeliveryChallanView({ challan, client }: DeliveryChallanViewProp
 
           <div className="pl-6 flex flex-col justify-between min-h-[110px]">
             <p className="font-bold text-slate-800 uppercase tracking-wider text-[11px]">
-              For Tamizh Tech Robotics Company
+              For TAMIZH TECH PRIVATE LIMITED
             </p>
             <div>
               <div className="h-10 flex items-center">

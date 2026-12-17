@@ -47,11 +47,11 @@ const emailProvider: NotificationProvider = {
     const html = `<div style="font-family: Arial, sans-serif; line-height:1.6; color:#0f172a;">
       ${body.replace(/\n/g, "<br/>")}
       <hr style="margin-top:24px;border:none;border-top:1px solid #e2e8f0;" />
-      <p style="font-size:12px;color:#64748b;">Tamizh Tech Robotics Company, Coimbatore</p>
+      <p style="font-size:12px;color:#64748b;">Tamizh Tech Private Limited, Coimbatore</p>
     </div>`;
     const res = await sendEmail({
       to,
-      subject: subject || "Update from Tamizh Tech Robotics Company",
+      subject: subject || "Update from Tamizh Tech Private Limited",
       html,
     });
     if (!res.success) {
@@ -166,39 +166,39 @@ export async function previewPeopleNotification(
       `Action Required: Complete your Tamizh Tech profile (${person.personNo})`;
     body =
       body ||
-      `Hello ${contactName},\n\nPlease use the link below (valid for 14 days) to complete your missing details (${missingList}) and confirm consent:\n${input.completeProfileUrl || "[Complete Profile Link]"}\n\nRegards,\nTamizh Tech Robotics Company`;
+      `Hello ${contactName},\n\nPlease use the link below (valid for 14 days) to complete your missing details (${missingList}) and confirm consent:\n${input.completeProfileUrl || "[Complete Profile Link]"}\n\nRegards,\nTamizh Tech Private Limited`;
   } else if (input.templateKey === "INTERN_SHORTLISTED") {
-    subject = subject || "Internship Update: Shortlisted — Tamizh Tech Robotics";
+    subject = subject || "Internship Update: Shortlisted — Tamizh Tech Private Limited";
     body =
       body ||
-      `Hello ${contactName},\n\nCongratulations! Your internship application has been shortlisted. ${input.extraNotes || "Our team will share interview slot details shortly."}\n\nRegards,\nTamizh Tech Robotics Company`;
+      `Hello ${contactName},\n\nCongratulations! Your internship application has been shortlisted. ${input.extraNotes || "Our team will share interview slot details shortly."}\n\nRegards,\nTamizh Tech Private Limited`;
   } else if (input.templateKey === "INTERN_INTERVIEW") {
-    subject = subject || "Internship Interview Invitation — Tamizh Tech Robotics";
+    subject = subject || "Internship Interview Invitation — Tamizh Tech Private Limited";
     body =
       body ||
-      `Hello ${contactName},\n\nYou are invited for an internship interview with Tamizh Tech Robotics Company, Coimbatore.\n${input.extraNotes || ""}\n\nRegards,\nTamizh Tech Robotics Company`;
+      `Hello ${contactName},\n\nYou are invited for an internship interview with Tamizh Tech Private Limited, Coimbatore.\n${input.extraNotes || ""}\n\nRegards,\nTamizh Tech Private Limited`;
   } else if (input.templateKey === "INTERN_SELECTED") {
-    subject = subject || "Internship Selection Confirmation — Tamizh Tech Robotics";
+    subject = subject || "Internship Selection Confirmation — Tamizh Tech Private Limited";
     body =
       body ||
-      `Hello ${contactName},\n\nWe are pleased to inform you that you have been selected for the internship program at Tamizh Tech Robotics Company.\n${input.extraNotes || ""}\n\nRegards,\nTamizh Tech Robotics Company`;
+      `Hello ${contactName},\n\nWe are pleased to inform you that you have been selected for the internship program at Tamizh Tech Private Limited.\n${input.extraNotes || ""}\n\nRegards,\nTamizh Tech Private Limited`;
   } else if (input.templateKey === "INTERN_OFFER") {
-    subject = subject || "Internship Offer Letter — Tamizh Tech Robotics";
+    subject = subject || "Internship Offer Letter — Tamizh Tech Private Limited";
     body =
       body ||
-      `Hello ${contactName},\n\nYour internship offer details are ready. ${input.extraNotes || ""}\n\nRegards,\nTamizh Tech Robotics Company`;
+      `Hello ${contactName},\n\nYour internship offer details are ready. ${input.extraNotes || ""}\n\nRegards,\nTamizh Tech Private Limited`;
   } else if (input.templateKey === "CLUB_APPROVED") {
     subject = subject || "Welcome to Tamizh Robotics Club!";
     body =
       body ||
-      `Hello ${contactName},\n\nYour Tamizh Robotics Club membership has been approved! ${input.extraNotes || ""}\n\nRegards,\nTamizh Tech Robotics Company`;
+      `Hello ${contactName},\n\nYour Tamizh Robotics Club membership has been approved! ${input.extraNotes || ""}\n\nRegards,\nTamizh Tech Private Limited`;
   } else if (input.templateKey === "CLUB_REJECTED") {
     subject = subject || "Tamizh Robotics Club Application Update";
     body =
       body ||
-      `Hello ${contactName},\n\nThank you for your interest in Tamizh Robotics Club. ${input.extraNotes || ""}\n\nRegards,\nTamizh Tech Robotics Company`;
+      `Hello ${contactName},\n\nThank you for your interest in Tamizh Robotics Club. ${input.extraNotes || ""}\n\nRegards,\nTamizh Tech Private Limited`;
   } else {
-    subject = subject || "Message from Tamizh Tech Robotics Company";
+    subject = subject || "Message from Tamizh Tech Private Limited";
     body = body || `Hello ${contactName},\n\n${input.extraNotes || ""}`;
   }
 

@@ -4,6 +4,7 @@ export interface SystemSettingsMap {
   DEFAULT_GST_RATE: number;
   COMPANY_NAME: string;
   COMPANY_LEGAL_NAME: string;
+  COMPANY_CIN: string;
   COMPANY_TAGLINE: string;
   COMPANY_ADDRESS: string;
   COMPANY_PHONE: string;
@@ -24,8 +25,9 @@ export interface SystemSettingsMap {
 
 export const DEFAULT_SYSTEM_SETTINGS: SystemSettingsMap = {
   DEFAULT_GST_RATE: 18,
-  COMPANY_NAME: "Tamizh Tech Robotics Company",
-  COMPANY_LEGAL_NAME: "Tamizh Tech Robotics Company",
+  COMPANY_NAME: "TAMIZH TECH PRIVATE LIMITED",
+  COMPANY_LEGAL_NAME: "TAMIZH TECH PRIVATE LIMITED",
+  COMPANY_CIN: "U28299TZ2026PTC041878",
   COMPANY_TAGLINE: "Robotics & Industrial Automation",
   COMPANY_ADDRESS: "Sri Vari Garden, 22, 3rd Cross, Kurumbapalayam, SSKulam, Sarcarsamakulam, Coimbatore, Tamil Nadu - 641107, India",
   COMPANY_PHONE: "+91 81480 45030",
@@ -34,7 +36,7 @@ export const DEFAULT_SYSTEM_SETTINGS: SystemSettingsMap = {
   COMPANY_PAN: "",
   COMPANY_WEBSITE: "https://www.tamizhtech.in/",
   BANK_NAME: "HDFC Bank",
-  BANK_ACCOUNT_NAME: "Tamizh Tech Robotics Company",
+  BANK_ACCOUNT_NAME: "TAMIZH TECH PRIVATE LIMITED",
   BANK_ACCOUNT_NO: "50200012345678",
   BANK_IFSC: "HDFC0001234",
   BANK_BRANCH: "Coimbatore",

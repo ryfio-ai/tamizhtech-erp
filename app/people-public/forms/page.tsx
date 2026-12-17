@@ -104,7 +104,7 @@ export default function PublicPeopleFormsPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4">
           <div>
             <h1 className="text-xl font-bold text-slate-900">
-              Tamizh Tech Robotics Company — Coimbatore
+              TAMIZH TECH PRIVATE LIMITED — Coimbatore
             </h1>
             <p className="text-sm text-slate-600">
               Course Enquiry &amp; Registration / பயிற்சி விசாரணை &amp; பதிவு படிவம்
@@ -315,7 +315,7 @@ export default function PublicPeopleFormsPage() {
                 className="mt-0.5"
               />
               <span>
-                I consent to Tamizh Tech Robotics Company collecting and processing my
+                I consent to Tamizh Tech Private Limited collecting and processing my
                 contact and learning details for course communication and training
                 administration under the India DPDP Act 2023. / பயிற்சி தொடர்பு மற்றும்
                 நிர்வாகத்திற்காக எனது விவரங்களைப் பயன்படுத்த சம்மதிக்கிறேன்.

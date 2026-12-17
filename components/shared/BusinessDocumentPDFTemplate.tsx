@@ -464,6 +464,9 @@ export function BusinessDocumentPDFTemplate({ data }: BusinessDocumentPDFTemplat
                   Phone: {company.phone} | Email: {company.email}
                 </Text>
                 <Text style={styles.companyContact}>Website: {company.website}</Text>
+                {company.cin ? (
+                  <Text style={styles.companyGstin}>CIN: {company.cin}</Text>
+                ) : null}
                 {company.gstin ? (
                   <Text style={styles.companyGstin}>GSTIN: {company.gstin}</Text>
                 ) : null}

@@ -204,7 +204,7 @@ export async function ensureSeededInternshipPrograms() {
         $setOnInsert: {
           ...prog,
           status: "ACTIVE",
-          description: `${prog.title} at Tamizh Tech Robotics Company, Coimbatore.`,
+          description: `${prog.title} at Tamizh Tech Private Limited, Coimbatore.`,
           createdAt: now,
           updatedAt: now,
         },

@@ -141,7 +141,7 @@ function LoginForm() {
         </form>
 
         <div className="pt-2 text-center text-xs text-ink-muted border-t border-border">
-          Tamizh Tech Robotics Company &bull; Single Business Login
+          TAMIZH TECH PRIVATE LIMITED &bull; Single Business Login
         </div>
       </div>
     </div>

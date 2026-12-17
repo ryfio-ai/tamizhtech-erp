@@ -23,7 +23,7 @@ export interface SendEmailOptions {
 export const COMPANY_EMAIL_FOOTER_HTML = `
   <div style="border-top: 1px solid #E2E8F0; padding-top: 16px; margin-top: 28px; font-size: 12px; color: #64748B; line-height: 1.6;">
     <p style="margin: 0 0 4px 0; font-weight: bold; color: #1B2A4A; font-size: 13px;">By</p>
-    <p style="margin: 0 0 4px 0; font-weight: bold; color: #FF6B00; font-size: 13px;">Team Tamizh Tech Robotics Company</p>
+    <p style="margin: 0 0 4px 0; font-weight: bold; color: #FF6B00; font-size: 13px;">Team TAMIZH TECH PRIVATE LIMITED (CIN: U28299TZ2026PTC041878)</p>
     <p style="margin: 0 0 4px 0;">Sri Vari Garden, 22, 3rd Cross, Kurumbapalayam, SSKulam, Sarcarsamakulam, Coimbatore, Tamil Nadu, 641107</p>
     <p style="margin: 0 0 4px 0;">Phone: +91 81480 45030 | Email: <a href="mailto:contact@tamizhtech.in" style="color: #FF6B00; text-decoration: none;">contact@tamizhtech.in</a></p>
     <p style="margin: 0;">Website: <a href="https://www.tamizhtech.in/" style="color: #FF6B00; text-decoration: none;">https://www.tamizhtech.in/</a></p>
@@ -76,7 +76,7 @@ export const sendLeadNotificationEmail = async (lead: {
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
       <div style="background-color: #0f172a; padding: 24px; text-align: center; color: white;">
         <h2 style="margin: 0; font-size: 22px;">New Website Lead Received</h2>
-        <p style="margin-top: 4px; opacity: 0.8; font-size: 14px;">Tamizh Tech Robotics Company</p>
+        <p style="margin-top: 4px; opacity: 0.8; font-size: 14px;">TAMIZH TECH PRIVATE LIMITED</p>
       </div>
       <div style="padding: 24px; color: #1e293b;">
         <p>A new customer inquiry has been captured in the system:</p>
@@ -125,12 +125,12 @@ export const getInvoiceEmailTemplate = (clientName: string, invoiceNo: string, a
   <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
     <div style="background-color: #0F172A; padding: 28px; text-align: center; color: white;">
       <img src="https://www.tamizhtech.in/logo/TTRC%20LOGO.png" alt="Tamizh Tech Logo" style="height: 48px; width: auto; max-width: 200px; object-fit: contain; margin-bottom: 10px;" />
-      <h1 style="margin: 0; font-size: 22px; color: #FFFFFF;">Tamizh Tech Robotics Company</h1>
+      <h1 style="margin: 0; font-size: 22px; color: #FFFFFF;">TAMIZH TECH PRIVATE LIMITED</h1>
       <p style="margin-top: 4px; opacity: 0.85; font-size: 14px; color: #94A3B8;">Official Tax Invoice #${invoiceNo}</p>
     </div>
     <div style="padding: 28px; color: #1e293b;">
       <p>Dear <strong>${clientName}</strong>,</p>
-      <p>Thank you for choosing Tamizh Tech Robotics Company. Please find attached the official Tax Invoice <strong>#${invoiceNo}</strong> for your records and accounting.</p>
+      <p>Thank you for choosing TAMIZH TECH PRIVATE LIMITED. Please find attached the official Tax Invoice <strong>#${invoiceNo}</strong> for your records and accounting.</p>
       
       <div style="background-color: #f8fafc; padding: 20px; border-radius: 8px; margin: 24px 0; border: 1px solid #e2e8f0;">
         <table style="width: 100%;">
@@ -176,8 +176,8 @@ export const getPaymentThankYouEmailHtml = ({
   <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
     <!-- Top Header with Brand Logo -->
     <div style="background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%); padding: 28px 24px; text-align: center;">
-      <img src="https://www.tamizhtech.in/logo/TTRC%20LOGO.png" alt="Tamizh Tech Robotics Company" style="height: 52px; width: auto; max-width: 220px; object-fit: contain; margin-bottom: 12px; display: inline-block;" />
-      <h1 style="margin: 0; font-size: 20px; font-weight: 700; color: #FFFFFF; letter-spacing: 0.5px;">TAMIZH TECH ROBOTICS COMPANY</h1>
+      <img src="https://www.tamizhtech.in/logo/TTRC%20LOGO.png" alt="TAMIZH TECH PRIVATE LIMITED" style="height: 52px; width: auto; max-width: 220px; object-fit: contain; margin-bottom: 12px; display: inline-block;" />
+      <h1 style="margin: 0; font-size: 20px; font-weight: 700; color: #FFFFFF; letter-spacing: 0.5px;">TAMIZH TECH PRIVATE LIMITED</h1>
       <p style="margin: 6px 0 0 0; color: #94A3B8; font-size: 13px;">Industrial Automation • Robotics • STEM Solutions</p>
     </div>
 
@@ -273,7 +273,7 @@ export async function sendPaymentReceiptEmail({
   recipientEmail: string;
   pdfBuffer?: Buffer;
 }) {
-  const subject = `Payment Received - Thank You | Tax Invoice #${invoiceNo} - Tamizh Tech Robotics`;
+  const subject = `Payment Received - Thank You | Tax Invoice #${invoiceNo} - TAMIZH TECH PRIVATE LIMITED`;
   const html = getPaymentThankYouEmailHtml({
     clientName,
     amount,

@@ -22,6 +22,7 @@ export default function SettingsPage() {
   const [form, setForm] = useState({
     COMPANY_NAME: "",
     COMPANY_LEGAL_NAME: "",
+    COMPANY_CIN: "",
     COMPANY_TAGLINE: "",
     COMPANY_ADDRESS: "",
     COMPANY_PHONE: "",
@@ -143,6 +144,17 @@ export default function SettingsPage() {
                 type="text"
                 value={form.COMPANY_LEGAL_NAME}
                 onChange={(e) => handleChange("COMPANY_LEGAL_NAME", e.target.value)}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-gray-700 mb-1">Corporate Identification Number (CIN)</label>
+              <input
+                type="text"
+                value={form.COMPANY_CIN}
+                onChange={(e) => handleChange("COMPANY_CIN", e.target.value)}
+                placeholder="U28299TZ2026PTC041878"
                 className="w-full px-3 py-2 border border-gray-200 rounded-lg"
               />
             </div>

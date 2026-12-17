@@ -71,20 +71,21 @@ export async function POST(
       from: fromAddress,
       to: [recipientEmail],
       replyTo: "contact@tamizhtech.in",
-      subject: `Tax Invoice #${invoice.invoiceNo} - Tamizh Tech Robotics Company`,
+      subject: `Tax Invoice #${invoice.invoiceNo} - TAMIZH TECH PRIVATE LIMITED`,
       html: `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
           <!-- Top Header with Brand Logo -->
           <div style="background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%); padding: 28px 24px; text-align: center;">
-            <img src="https://www.tamizhtech.in/logo/TTRC%20LOGO.png" alt="Tamizh Tech Robotics Company" style="height: 52px; width: auto; max-width: 220px; object-fit: contain; margin-bottom: 12px; display: inline-block;" />
-            <h1 style="margin: 0; font-size: 20px; font-weight: 700; color: #FFFFFF; letter-spacing: 0.5px;">TAMIZH TECH ROBOTICS COMPANY</h1>
+            <img src="https://www.tamizhtech.in/logo/TTRC%20LOGO.png" alt="TAMIZH TECH PRIVATE LIMITED" style="height: 52px; width: auto; max-width: 220px; object-fit: contain; margin-bottom: 12px; display: inline-block;" />
+            <h1 style="margin: 0; font-size: 20px; font-weight: 700; color: #FFFFFF; letter-spacing: 0.5px;">TAMIZH TECH PRIVATE LIMITED</h1>
+            <p style="margin: 4px 0 0 0; color: #CBD5E1; font-size: 11px;">CIN: U28299TZ2026PTC041878</p>
             <p style="margin: 6px 0 0 0; color: #94A3B8; font-size: 13px;">Official Tax Invoice & Billing Statement</p>
           </div>
 
           <div style="padding: 28px 24px; color: #1E293B;">
             <p style="font-size: 16px; margin: 0 0 12px 0;">Dear <strong>${recipientName}</strong>,</p>
             <p style="font-size: 14.5px; line-height: 1.6; color: #334155; margin: 0 0 18px 0;">
-              Thank you for partnering with Tamizh Tech Robotics Company. Please find attached the official Tax Invoice <strong>#${invoice.invoiceNo}</strong> for your review and accounting records.
+              Thank you for partnering with TAMIZH TECH PRIVATE LIMITED. Please find attached the official Tax Invoice <strong>#${invoice.invoiceNo}</strong> for your review and accounting records.
             </p>
             
             <div style="background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 18px; margin: 20px 0;">

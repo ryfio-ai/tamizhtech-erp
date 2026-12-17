@@ -27,7 +27,7 @@ export default async function CertificateVerificationPage({ params }: PageProps)
             </div>
             <div>
               <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-none">
-                TAMIZH TECH ROBOTICS COMPANY
+                TAMIZH TECH PRIVATE LIMITED
               </h1>
               <p className="text-xs text-amber-600 font-medium tracking-wide mt-1">
                 OFFICIAL CERTIFICATE VERIFICATION PORTAL
@@ -57,7 +57,7 @@ export default async function CertificateVerificationPage({ params }: PageProps)
               <span className="font-mono font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                 {verificationId}
               </span>
-              . Please verify the QR link or contact TamizhTech Robotics Company.
+              . Please verify the QR link or contact TAMIZH TECH PRIVATE LIMITED.
             </p>
             <div className="text-xs text-slate-400">
               Official TamizhTech Educational Verification Engine
@@ -118,7 +118,7 @@ export default async function CertificateVerificationPage({ params }: PageProps)
                 Certificate Verified
               </h2>
               <p className="text-emerald-100 text-xs sm:text-sm mt-1">
-                This credential was officially issued by Tamizh Tech Robotics Company.
+                This credential was officially issued by TAMIZH TECH PRIVATE LIMITED.
               </p>
             </div>
 
@@ -224,7 +224,7 @@ export default async function CertificateVerificationPage({ params }: PageProps)
       {/* Footer */}
       <footer className="w-full bg-white border-t border-slate-200 py-6 px-4 text-center text-xs text-slate-500">
         <p className="font-medium text-slate-700">
-          © {new Date().getFullYear()} Tamizh Tech Robotics Company. All rights reserved.
+          © {new Date().getFullYear()} TAMIZH TECH PRIVATE LIMITED. All rights reserved.
         </p>
         <p className="mt-1 text-slate-400">
           Robotics Kits, STEM Education, Research, and Technical Training Center.

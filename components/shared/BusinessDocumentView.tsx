@@ -133,6 +133,11 @@ export function BusinessDocumentView({
               <p className="text-[10px] text-slate-600">
                 Website: {company.website}
               </p>
+              {company.cin && (
+                <p className="text-[10px] font-semibold text-[#1B2A4A]">
+                  CIN: {company.cin}
+                </p>
+              )}
               {company.gstin && (
                 <p className="text-[10px] font-semibold text-[#1B2A4A]">
                   GSTIN: {company.gstin}

@@ -134,7 +134,11 @@ export async function generateInvoiceDynamicUpi(
     payeeName = process.env.UPI_PAYEE_NAME?.trim();
     if (!payeeName) {
       const dbName = await getSystemSetting("COMPANY_NAME");
-      payeeName = typeof dbName === "string" ? dbName.trim() : "Tamizh Tech Robotics Company";
+      const trimmedDb = typeof dbName === "string" ? dbName.trim() : "";
+      payeeName =
+        !trimmedDb || /^tamizh\s*tech\s*robotics\s*company$/i.test(trimmedDb)
+          ? "TAMIZH TECH PRIVATE LIMITED"
+          : trimmedDb;
     }
   }
 

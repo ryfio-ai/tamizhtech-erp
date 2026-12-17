@@ -449,7 +449,7 @@ export function DeliveryChallanPDFTemplate({
               1. This Delivery Challan / Gate Pass is an internal goods dispatch document and is NOT an invoice, sale deed, or proof of payment.
             </Text>
             <Text style={styles.disclaimerText}>
-              2. Goods dispatched under this challan remain the property of Tamizh Tech Robotics Company unless covered by a valid commercial tax invoice.
+              2. Goods dispatched under this challan remain the property of TAMIZH TECH PRIVATE LIMITED unless covered by a valid commercial tax invoice.
             </Text>
             {challan.notes ? (
               <Text style={[styles.disclaimerText, { marginTop: 2, fontFamily: "Helvetica-Bold" }]}>
@@ -470,7 +470,7 @@ export function DeliveryChallanPDFTemplate({
             </View>
 
             <View style={styles.signatureBox}>
-              <Text style={styles.signatureTitle}>For Tamizh Tech Robotics Company</Text>
+              <Text style={styles.signatureTitle}>For TAMIZH TECH PRIVATE LIMITED</Text>
               {signatureSrc ? (
                 <Image src={signatureSrc} style={styles.signatureImage} />
               ) : (

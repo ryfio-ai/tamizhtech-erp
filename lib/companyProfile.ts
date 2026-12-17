@@ -1,5 +1,6 @@
 export interface CompanySettings {
   companyName: string;
+  cin?: string;
   tagline: string;
   addressLine1: string;
   addressLine2: string;
@@ -18,7 +19,8 @@ export interface CompanySettings {
 }
 
 export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
-  companyName: "Tamizh Tech Robotics Company",
+  companyName: "TAMIZH TECH PRIVATE LIMITED",
+  cin: "U28299TZ2026PTC041878",
   tagline: "Robotics & Industrial Automation",
   addressLine1: "Sri Vari Garden, 22, 3rd Cross, Kurumbapalayam",
   addressLine2: "SSKulam, Sarcarsamakulam",

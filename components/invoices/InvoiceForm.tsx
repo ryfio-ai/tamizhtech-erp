@@ -38,7 +38,7 @@ export function InvoiceForm({ initialData, clients, onSubmit, onCancel, isLoadin
       discountPercent: 0,
       shippingCharge: 0,
       paymentMethod: "UPI",
-      notes: "Thank you for your business with Tamizh Tech Robotics Company!",
+      notes: "Thank you for your business with TAMIZH TECH PRIVATE LIMITED!",
       status: "ISSUED"
     }
   });

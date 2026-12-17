@@ -111,7 +111,7 @@ export default function CompleteProfilePublicPage() {
             Complete Your Profile / உங்கள் சுயவிவரத்தை பூர்த்தி செய்யவும்
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Tamizh Tech Robotics Company, Coimbatore
+            TAMIZH TECH PRIVATE LIMITED, Coimbatore
           </p>
         </div>
 
@@ -275,7 +275,7 @@ export default function CompleteProfilePublicPage() {
                   className="mt-0.5"
                 />
                 <span>
-                  I consent to Tamizh Tech Robotics Company processing my personal
+                  I consent to Tamizh Tech Private Limited processing my personal
                   data under the India DPDP Act 2023. / DPDP சட்டம் 2023-ன் கீழ் எனது
                   தகவல்களைப் பயன்படுத்த சம்மதிக்கிறேன்.
                 </span>

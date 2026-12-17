@@ -89,7 +89,7 @@ function getThankYouHtml(submission: any): string {
   return `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background-color: #ffffff;">
       <div style="background-color: #0f172a; padding: 28px; text-align: center; color: white;">
-        <h2 style="margin: 0; font-size: 22px; font-weight: 700;">Tamizh Tech Robotics Company</h2>
+        <h2 style="margin: 0; font-size: 22px; font-weight: 700;">TAMIZH TECH PRIVATE LIMITED</h2>
         <p style="margin-top: 6px; opacity: 0.85; font-size: 14px;">Acknowledgement of Receipt</p>
       </div>
       <div style="padding: 28px; color: #1e293b;">
@@ -105,7 +105,7 @@ function getThankYouHtml(submission: any): string {
         ${specificDetailsHtml}
       </div>
       <div style="background-color: #f8fafc; padding: 18px; text-align: center; color: #64748b; font-size: 12px; border-top: 1px solid #e2e8f0;">
-        Tamizh Tech Robotics Company &bull; Coimbatore, Tamil Nadu &bull; contact@tamizhtech.in
+        TAMIZH TECH PRIVATE LIMITED &bull; CIN: U28299TZ2026PTC041878 &bull; Coimbatore, Tamil Nadu &bull; contact@tamizhtech.in
       </div>
     </div>
   `;

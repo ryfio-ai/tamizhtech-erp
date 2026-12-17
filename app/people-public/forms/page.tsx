@@ -124,11 +124,12 @@ export default function PublicPeopleFormsPage() {
           )}
         </div>
 
-        <div className="flex gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <Button
             type="button"
             variant={formType === "COURSE_ENQUIRY" ? "default" : "outline"}
             onClick={() => setFormType("COURSE_ENQUIRY")}
+            className="w-full h-auto whitespace-normal py-2 text-center"
           >
             Course Enquiry / பயிற்சி விசாரணை
           </Button>
@@ -136,6 +137,7 @@ export default function PublicPeopleFormsPage() {
             type="button"
             variant={formType === "COURSE_REGISTRATION" ? "default" : "outline"}
             onClick={() => setFormType("COURSE_REGISTRATION")}
+            className="w-full h-auto whitespace-normal py-2 text-center"
           >
             Course Registration / பயிற்சி பதிவு
           </Button>
@@ -172,16 +174,18 @@ export default function PublicPeopleFormsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <Label>Full Name / முழு பெயர் *</Label>
+                <Label htmlFor="ppf-name">Full Name / முழு பெயர் *</Label>
                 <Input
+                  id="ppf-name"
                   required
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                 />
               </div>
               <div>
-                <Label>Mobile Number / கைபேசி எண் *</Label>
+                <Label htmlFor="ppf-mobile">Mobile Number / கைபேசி எண் *</Label>
                 <Input
+                  id="ppf-mobile"
                   required
                   value={form.mobile}
                   onChange={(e) => setForm({ ...form, mobile: e.target.value })}
@@ -189,30 +193,34 @@ export default function PublicPeopleFormsPage() {
                 />
               </div>
               <div>
-                <Label>WhatsApp Number / வாட்ஸ்அப் எண்</Label>
+                <Label htmlFor="ppf-whatsapp">WhatsApp Number / வாட்ஸ்அப் எண்</Label>
                 <Input
+                  id="ppf-whatsapp"
                   value={form.whatsapp}
                   onChange={(e) => setForm({ ...form, whatsapp: e.target.value })}
                 />
               </div>
               <div>
-                <Label>Email / மின்னஞ்சல்</Label>
+                <Label htmlFor="ppf-email">Email / மின்னஞ்சல்</Label>
                 <Input
+                  id="ppf-email"
                   type="email"
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                 />
               </div>
               <div>
-                <Label>City / நகரம்</Label>
+                <Label htmlFor="ppf-city">City / நகரம்</Label>
                 <Input
+                  id="ppf-city"
                   value={form.city}
                   onChange={(e) => setForm({ ...form, city: e.target.value })}
                 />
               </div>
               <div>
-                <Label>Category / பிரிவு *</Label>
+                <Label htmlFor="ppf-category">Category / பிரிவு *</Label>
                 <select
+                  id="ppf-category"
                   value={form.category}
                   onChange={(e) => setForm({ ...form, category: e.target.value })}
                   className="w-full h-10 rounded-md border border-slate-200 px-3 text-sm"
@@ -225,8 +233,9 @@ export default function PublicPeopleFormsPage() {
                 </select>
               </div>
               <div className="sm:col-span-2">
-                <Label>Course / Program Interest / விரும்பும் பயிற்சி *</Label>
+                <Label htmlFor="ppf-course">Course / Program Interest / விரும்பும் பயிற்சி *</Label>
                 <Input
+                  id="ppf-course"
                   required
                   value={form.courseInterest}
                   onChange={(e) =>
@@ -236,23 +245,26 @@ export default function PublicPeopleFormsPage() {
                 />
               </div>
               <div>
-                <Label>College / School / நிறுவனம்</Label>
+                <Label htmlFor="ppf-institution">College / School / நிறுவனம்</Label>
                 <Input
+                  id="ppf-institution"
                   value={form.institution}
                   onChange={(e) => setForm({ ...form, institution: e.target.value })}
                 />
               </div>
               <div>
-                <Label>Department / Graduation Year</Label>
+                <Label htmlFor="ppf-department">Department / Graduation Year</Label>
                 <Input
+                  id="ppf-department"
                   value={form.department}
                   onChange={(e) => setForm({ ...form, department: e.target.value })}
                   placeholder="ECE - 2026"
                 />
               </div>
               <div className="sm:col-span-2">
-                <Label>Resume / Document (Optional, PDF/DOC/DOCX/JPG/PNG, Max 5MB)</Label>
+                <Label htmlFor="ppf-resume">Resume / Document (Optional, PDF/DOC/DOCX/JPG/PNG, Max 5MB)</Label>
                 <Input
+                  id="ppf-resume"
                   type="file"
                   accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
                   onChange={(e) => handleResumeUpload(e.target.files?.[0])}

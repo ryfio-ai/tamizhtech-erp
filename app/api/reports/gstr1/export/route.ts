@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
     const toDate = searchParams.get("toDate") || undefined;
     const financialYear = searchParams.get("financialYear") || undefined;
 
-    const { rows, summary } = await getGstr1SalesData({
+    const { rows, summary, documentSummary } = await getGstr1SalesData({
       fromDate,
       toDate,
       financialYear,
@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
     }
 
     if (format === "xlsx") {
-      const buffer = generateGstr1Xlsx(rows);
+      const buffer = generateGstr1Xlsx(rows, documentSummary);
       return new NextResponse(buffer as any, {
         status: 200,
         headers: {
@@ -71,7 +71,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Default: CSV
-    const csvContent = generateGstr1Csv(rows);
+    const csvContent = generateGstr1Csv(rows, documentSummary);
     return new NextResponse(csvContent, {
       status: 200,
       headers: {

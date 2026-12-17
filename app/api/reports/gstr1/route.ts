@@ -32,6 +32,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       summary: data.summary,
+      documentSummary: data.documentSummary,
       rows: data.rows,
     });
   } catch (error: any) {

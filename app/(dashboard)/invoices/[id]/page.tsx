@@ -289,7 +289,11 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
               <span>Cancel Bill (Void)</span>
             </Button>
           )}
-          {isSuperAdmin && (invoice.status === "DRAFT" || invoice.status === "CANCELLED") && paidAmount <= 0 && (
+          {isSuperAdmin &&
+            invoice.status === "DRAFT" &&
+            !invoice.issuedAt &&
+            (invoice.invoiceNo || "").startsWith("DRAFT-") &&
+            paidAmount <= 0 && (
             <Button
               variant="outline"
               onClick={() => setDeleteConfirmOpen(true)}
@@ -297,7 +301,7 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
               className="text-red-600 hover:bg-red-50 hover:text-red-700 border-red-200 flex-1 sm:flex-initial text-xs gap-1.5 font-medium"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Delete Bill</span>
+              <span>Delete Draft</span>
             </Button>
           )}
         </div>
@@ -417,8 +421,8 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
       <ConfirmDialog
         open={deleteConfirmOpen}
         onOpenChange={setDeleteConfirmOpen}
-        title={`Permanently Delete Bill ${invoice.invoiceNo}?`}
-        description={`This will permanently remove ${invoice.invoiceNo} from the database. Only DRAFT or CANCELLED bills with 0 payments and no linked Delivery Challan can be deleted. Note: deleting an issued TTRC-BILL-* number leaves a sequential number gap.`}
+        title={`Permanently Delete Draft Bill ${invoice.invoiceNo}?`}
+        description={`This will permanently remove un-issued draft ${invoice.invoiceNo} from the database. Issued or cancelled bills cannot be deleted so GST document numbering stays intact.`}
         destructive={true}
         onConfirm={handlePermanentDelete}
         loading={deletingBill}

@@ -6,6 +6,16 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { formatINR } from "@/lib/money";
 
+interface Gstr1DocumentSummary {
+  natureOfDocument: string;
+  srNoFrom: string | null;
+  srNoTo: string | null;
+  totalIssuedCount: number;
+  cancelledCount: number;
+  netIssuedCount: number;
+  cancelledInvoiceNos: string[];
+}
+
 interface Gstr1Summary {
   invoicesCount: number;
   totalTaxableRupees: number;
@@ -28,6 +38,7 @@ export function Gstr1ExportCard() {
   const [useCustomDates, setUseCustomDates] = useState(false);
 
   const [summary, setSummary] = useState<Gstr1Summary | null>(null);
+  const [documentSummary, setDocumentSummary] = useState<Gstr1DocumentSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [exportingCsv, setExportingCsv] = useState(false);
   const [exportingXlsx, setExportingXlsx] = useState(false);
@@ -46,6 +57,7 @@ export function Gstr1ExportCard() {
       const json = await res.json();
       if (json.success) {
         setSummary(json.summary);
+        setDocumentSummary(json.documentSummary || null);
       } else {
         toast.error(json.error || "Failed to load GSTR-1 summary");
       }
@@ -111,7 +123,7 @@ export function Gstr1ExportCard() {
           <Button
             size="sm"
             variant="outline"
-            disabled={exportingCsv || loading || (summary?.invoicesCount === 0)}
+            disabled={exportingCsv || loading || ((summary?.invoicesCount === 0) && (documentSummary?.cancelledCount ?? 0) === 0)}
             onClick={() => handleExport("csv")}
             className="h-9 px-3 text-xs gap-1.5 border-gray-300 hover:bg-gray-50 font-semibold"
           >
@@ -121,7 +133,7 @@ export function Gstr1ExportCard() {
 
           <Button
             size="sm"
-            disabled={exportingXlsx || loading || (summary?.invoicesCount === 0)}
+            disabled={exportingXlsx || loading || ((summary?.invoicesCount === 0) && (documentSummary?.cancelledCount ?? 0) === 0)}
             onClick={() => handleExport("xlsx")}
             className="h-9 px-3.5 text-xs gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold shadow-sm"
           >
@@ -228,6 +240,14 @@ export function Gstr1ExportCard() {
               <span className="text-[10px] text-emerald-700">Gross Invoiced</span>
             </div>
           </div>
+          {documentSummary && documentSummary.cancelledCount > 0 && (
+            <div className="p-3 bg-amber-50/70 rounded-xl border border-amber-200 text-xs text-amber-900">
+              <span className="font-semibold">Document Summary (Table 13):</span>{" "}
+              {documentSummary.totalIssuedCount} issued ({documentSummary.srNoFrom} to {documentSummary.srNoTo}),{" "}
+              <strong>{documentSummary.cancelledCount} cancelled</strong> (excluded from sales):{" "}
+              <span className="font-mono">{documentSummary.cancelledInvoiceNos.join(", ")}</span>
+            </div>
+          )}
         </div>
       ) : (
         <div className="p-8 text-center bg-gray-50/50 border border-dashed border-gray-200 rounded-xl space-y-1">

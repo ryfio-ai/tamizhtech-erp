@@ -329,9 +329,17 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
         );
       }
 
-      if (invoice.status !== "DRAFT" && invoice.status !== "CANCELLED") {
+      if (
+        invoice.status !== "DRAFT" ||
+        Boolean(invoice.issuedAt) ||
+        !invoice.invoiceNo.startsWith("DRAFT-")
+      ) {
         return NextResponse.json(
-          { success: false, error: "Only DRAFT or CANCELLED bills can be permanently deleted. Cancel the bill first." },
+          {
+            success: false,
+            error:
+              "Only un-issued DRAFT bills can be permanently deleted. Issued or CANCELLED bills must be kept for GST document summary.",
+          },
           { status: 400 }
         );
       }
@@ -358,10 +366,6 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
           { success: false, error: "Cannot permanently delete a bill linked to a Delivery Challan." },
           { status: 409 }
         );
-      }
-
-      if (invoice.status === "CANCELLED") {
-        await reverseStockForCancelledInvoice(params.id, auth.context.userId);
       }
 
       await prisma.$transaction(async (tx) => {

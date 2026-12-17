@@ -31,6 +31,16 @@ export interface Gstr1InvoiceRow {
   status: string;
 }
 
+export interface Gstr1DocumentSummary {
+  natureOfDocument: string;
+  srNoFrom: string | null;
+  srNoTo: string | null;
+  totalIssuedCount: number;
+  cancelledCount: number;
+  netIssuedCount: number;
+  cancelledInvoiceNos: string[];
+}
+
 export interface Gstr1Summary {
   invoicesCount: number;
   totalTaxableRupees: number;
@@ -83,6 +93,7 @@ function normalizeState(stateStr?: string | null): string {
 export async function getGstr1SalesData(options: Gstr1FilterOptions): Promise<{
   rows: Gstr1InvoiceRow[];
   summary: Gstr1Summary;
+  documentSummary: Gstr1DocumentSummary;
 }> {
   let startDate: Date;
   let endDate: Date;
@@ -96,25 +107,55 @@ export async function getGstr1SalesData(options: Gstr1FilterOptions): Promise<{
     startDate = options.fromDate ? new Date(options.fromDate) : new Date(now.getFullYear(), now.getMonth(), 1);
     endDate = options.toDate ? new Date(options.toDate) : new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
   }
+  if (typeof options.fromDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(options.fromDate.trim())) {
+    startDate.setUTCHours(0, 0, 0, 0);
+  }
+  if (typeof options.toDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(options.toDate.trim())) {
+    endDate.setUTCHours(23, 59, 59, 999);
+  }
 
-  // Authoritative invoice query
-  const invoices = await prisma.invoice.findMany({
-    where: {
-      date: {
-        gte: startDate,
-        lte: endDate,
+  // Authoritative invoice queries:
+  // 1) Sales rows strictly exclude CANCELLED and DRAFT
+  // 2) Document Summary (GSTR-1 Table 13) accounts for all non-DRAFT official numbers incl. CANCELLED
+  const [invoices, documentInvoices] = await Promise.all([
+    prisma.invoice.findMany({
+      where: {
+        date: {
+          gte: startDate,
+          lte: endDate,
+        },
+        status: {
+          notIn: ["CANCELLED", "DRAFT"],
+        },
+        ...(options.clientId ? { clientId: options.clientId } : {}),
       },
-      status: {
-        notIn: ["CANCELLED", "DRAFT"],
+      include: {
+        client: true,
+        items: true,
       },
-      ...(options.clientId ? { clientId: options.clientId } : {}),
-    },
-    include: {
-      client: true,
-      items: true,
-    },
-    orderBy: { date: "asc" },
-  });
+      orderBy: { date: "asc" },
+    }),
+    prisma.invoice.findMany({
+      where: {
+        date: {
+          gte: startDate,
+          lte: endDate,
+        },
+        status: {
+          not: "DRAFT",
+        },
+        invoiceNo: {
+          not: { startsWith: "DRAFT-" },
+        },
+        ...(options.clientId ? { clientId: options.clientId } : {}),
+      },
+      select: {
+        invoiceNo: true,
+        status: true,
+      },
+      orderBy: { invoiceNo: "asc" },
+    }),
+  ]);
 
   const rows: Gstr1InvoiceRow[] = [];
   let totalTaxableRupees = 0;
@@ -201,13 +242,33 @@ export async function getGstr1SalesData(options: Gstr1FilterOptions): Promise<{
     b2cCount,
   };
 
-  return { rows, summary };
+  const cancelledInvoiceNos = documentInvoices
+    .filter((d) => d.status === "CANCELLED")
+    .map((d) => d.invoiceNo);
+
+  const documentSummary: Gstr1DocumentSummary = {
+    natureOfDocument: "Invoices for outward supply",
+    srNoFrom: documentInvoices.length > 0 ? documentInvoices[0].invoiceNo : null,
+    srNoTo:
+      documentInvoices.length > 0
+        ? documentInvoices[documentInvoices.length - 1].invoiceNo
+        : null,
+    totalIssuedCount: documentInvoices.length,
+    cancelledCount: cancelledInvoiceNos.length,
+    netIssuedCount: Math.max(0, documentInvoices.length - cancelledInvoiceNos.length),
+    cancelledInvoiceNos,
+  };
+
+  return { rows, summary, documentSummary };
 }
 
 /**
- * Generates RFC-4180 compliant CSV string from GSTR-1 rows.
+ * Generates RFC-4180 compliant CSV string from GSTR-1 rows and optional Table 13 Document Summary.
  */
-export function generateGstr1Csv(rows: Gstr1InvoiceRow[]): string {
+export function generateGstr1Csv(
+  rows: Gstr1InvoiceRow[],
+  documentSummary?: Gstr1DocumentSummary
+): string {
   const headers = [
     "Invoice Number",
     "Invoice Date",
@@ -258,13 +319,38 @@ export function generateGstr1Csv(rows: Gstr1InvoiceRow[]): string {
     csvRows.push(line.map(escapeCsv).join(","));
   }
 
+  if (documentSummary) {
+    csvRows.push("");
+    csvRows.push(
+      ["Document Summary (Table 13)", "Sr. No. From", "Sr. No. To", "Total Number", "Cancelled", "Net Issued", "Cancelled Invoice Numbers"]
+        .map(escapeCsv)
+        .join(",")
+    );
+    csvRows.push(
+      [
+        documentSummary.natureOfDocument,
+        documentSummary.srNoFrom || "-",
+        documentSummary.srNoTo || "-",
+        documentSummary.totalIssuedCount,
+        documentSummary.cancelledCount,
+        documentSummary.netIssuedCount,
+        documentSummary.cancelledInvoiceNos.join("; "),
+      ]
+        .map(escapeCsv)
+        .join(",")
+    );
+  }
+
   return csvRows.join("\r\n");
 }
 
 /**
- * Generates standard XLSX Buffer using SheetJS.
+ * Generates standard XLSX Buffer using SheetJS with GSTR-1 Sales and Table 13 Document Summary sheets.
  */
-export function generateGstr1Xlsx(rows: Gstr1InvoiceRow[]): Buffer {
+export function generateGstr1Xlsx(
+  rows: Gstr1InvoiceRow[],
+  documentSummary?: Gstr1DocumentSummary
+): Buffer {
   const data = rows.map((r) => ({
     "Invoice Number": r.invoiceNo,
     "Invoice Date": r.invoiceDate,
@@ -306,6 +392,31 @@ export function generateGstr1Xlsx(rows: Gstr1InvoiceRow[]): Buffer {
   ];
 
   XLSX.utils.book_append_sheet(wb, ws, "GSTR-1 Sales");
+
+  if (documentSummary) {
+    const docRows = [
+      {
+        "Nature of Document": documentSummary.natureOfDocument,
+        "Sr. No. From": documentSummary.srNoFrom || "-",
+        "Sr. No. To": documentSummary.srNoTo || "-",
+        "Total Number": documentSummary.totalIssuedCount,
+        Cancelled: documentSummary.cancelledCount,
+        "Net Issued": documentSummary.netIssuedCount,
+        "Cancelled Invoice Numbers": documentSummary.cancelledInvoiceNos.join(", "),
+      },
+    ];
+    const docWs = XLSX.utils.json_to_sheet(docRows);
+    docWs["!cols"] = [
+      { wch: 28 },
+      { wch: 22 },
+      { wch: 22 },
+      { wch: 14 },
+      { wch: 12 },
+      { wch: 12 },
+      { wch: 48 },
+    ];
+    XLSX.utils.book_append_sheet(wb, docWs, "Document Summary");
+  }
 
   const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
   return Buffer.from(buffer);

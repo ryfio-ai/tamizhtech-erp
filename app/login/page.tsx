@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { useEffect, useState, Suspense } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -11,8 +11,23 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [loading, setLoading] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const callbackUrl = searchParams.get("callbackUrl") || "/";
+
+  useEffect(() => {
+    setHydrated(true);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has("email") || url.searchParams.has("password")) {
+        url.searchParams.delete("email");
+        url.searchParams.delete("password");
+        const cleanSearch = url.searchParams.toString();
+        const cleanUrl = `${url.pathname}${cleanSearch ? `?${cleanSearch}` : ""}${url.hash}`;
+        window.history.replaceState(null, "", cleanUrl);
+      }
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -69,7 +84,7 @@ function LoginForm() {
         </div>
 
         {/* Login Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form method="post" action="/api/auth/callback/credentials" onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-semibold text-ink-primary uppercase tracking-wider mb-1.5">
               Email Address
@@ -80,7 +95,6 @@ function LoginForm() {
                 name="email"
                 type="email"
                 required
-                defaultValue="erp@tamizhtech.in"
                 placeholder="erp@tamizhtech.in"
                 className="w-full h-12 pl-10 pr-4 text-sm bg-white border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-colors text-ink-primary"
               />
@@ -112,7 +126,7 @@ function LoginForm() {
 
           <Button
             type="submit"
-            disabled={loading}
+            disabled={loading || !hydrated}
             className="w-full h-12 text-sm font-semibold shadow-sm mt-2"
           >
             {loading ? (

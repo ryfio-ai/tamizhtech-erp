@@ -82,8 +82,11 @@ export async function getCanonicalInvoiceFinancials(
   }
   netPaidAmountPaise = Math.max(0, netPaidAmountPaise);
 
-  // 7. Outstanding Balance in paise
-  const outstandingBalancePaise = Math.max(0, totalAmountPaise - netPaidAmountPaise);
+  // 7. Outstanding Balance in paise (CANCELLED bills carry zero receivable balance)
+  const isCancelled = invoice.status === InvoiceStatus.CANCELLED;
+  const outstandingBalancePaise = isCancelled
+    ? 0
+    : Math.max(0, totalAmountPaise - netPaidAmountPaise);
 
   // 8. Payment Status
   const isOverdue = invoice.dueDate && new Date(invoice.dueDate) < new Date();
@@ -103,6 +106,8 @@ export async function getCanonicalInvoiceFinancials(
 
   // 10. Synchronize derived exact paise values to MongoDB cached fields
   try {
+    const preserveStatus =
+      invoice.status === InvoiceStatus.CANCELLED || invoice.status === InvoiceStatus.DRAFT;
     await prisma.invoice.update({
       where: { id: invoiceId },
       data: {
@@ -111,12 +116,16 @@ export async function getCanonicalInvoiceFinancials(
         total: totalAmountPaise,
         paidAmount: netPaidAmountPaise,
         balance: outstandingBalancePaise,
-        status:
-          paymentStatus === "PAID"
-            ? InvoiceStatus.PAID
-            : paymentStatus === "PARTIALLY_PAID"
-            ? InvoiceStatus.PARTIALLY_PAID
-            : InvoiceStatus.ISSUED,
+        ...(preserveStatus
+          ? {}
+          : {
+              status:
+                paymentStatus === "PAID"
+                  ? InvoiceStatus.PAID
+                  : paymentStatus === "PARTIALLY_PAID"
+                  ? InvoiceStatus.PARTIALLY_PAID
+                  : InvoiceStatus.ISSUED,
+            }),
       },
     });
   } catch (syncErr) {

@@ -69,31 +69,38 @@ export function InvoicesClientView({ initialFilters }: InvoicesClientViewProps) 
     updateUrlParam("search", searchTerm.trim());
   };
 
-  // Real-time authoritative financial summaries calculated from data
-  const totalBilled = useMemo(
-    () => invoices.reduce((acc: number, inv: any) => acc + (inv.total || 0), 0),
+  // Real-time authoritative financial summaries calculated from active (non-cancelled) bills
+  const activeInvoices = useMemo(
+    () => invoices.filter((inv: any) => inv.status !== "CANCELLED"),
     [invoices]
+  );
+
+  const cancelledCount = invoices.length - activeInvoices.length;
+
+  const totalBilled = useMemo(
+    () => activeInvoices.reduce((acc: number, inv: any) => acc + (inv.total || 0), 0),
+    [activeInvoices]
   );
 
   const totalPaid = useMemo(
     () =>
-      invoices.reduce(
+      activeInvoices.reduce(
         (acc: number, inv: any) => acc + (inv.amountPaid || inv.paidAmount || 0),
         0
       ),
-    [invoices]
+    [activeInvoices]
   );
 
   const totalOutstanding = useMemo(
     () =>
-      invoices.reduce((acc: number, inv: any) => {
+      activeInvoices.reduce((acc: number, inv: any) => {
         const bal =
           inv.balanceDue ??
           inv.balance ??
           (inv.total || 0) - (inv.amountPaid || inv.paidAmount || 0);
         return acc + Math.max(0, bal);
       }, 0),
-    [invoices]
+    [activeInvoices]
   );
 
   return (
@@ -111,7 +118,11 @@ export function InvoicesClientView({ initialFilters }: InvoicesClientViewProps) 
         <StatCard
           title="Total Invoiced"
           value={`₹${Number(totalBilled).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
-          subtitle={`${invoices.length} invoices returned`}
+          subtitle={
+            cancelledCount > 0
+              ? `${activeInvoices.length} active bills (${cancelledCount} cancelled excluded)`
+              : `${activeInvoices.length} invoices returned`
+          }
           icon={FileText}
         />
 

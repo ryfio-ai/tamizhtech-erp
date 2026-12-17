@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { ArrowLeft, Download, Printer, Send, CreditCard, AlertCircle, Edit, Trash2, Mail, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -21,6 +22,8 @@ import { InvoiceReminderHistory } from "@/components/invoices/InvoiceReminderHis
 
 export default function InvoiceDetailPage({ params }: { params: { id: string } }) {
   const router = useRouter();
+  const { data: session } = useSession();
+  const isSuperAdmin = (session?.user as any)?.role === "SUPER_ADMIN";
   const [invoice, setInvoice] = useState<any>(null);
   const [client, setClient] = useState<any>(null);
   const [documentData, setDocumentData] = useState<BusinessDocumentModel | null>(null);
@@ -52,6 +55,27 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
 
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deletingBill, setDeletingBill] = useState(false);
+
+  const handlePermanentDelete = async () => {
+    try {
+      setDeletingBill(true);
+      const res = await fetch(`/api/invoices/${params.id}?permanent=true`, { method: "DELETE" });
+      const json = await res.json();
+      if (json.success) {
+        toast.success(json.message || `Bill ${invoice?.invoiceNo} permanently deleted.`);
+        router.push("/invoices");
+      } else {
+        toast.error(json.error || "Failed to delete bill");
+      }
+    } catch {
+      toast.error("Network error deleting bill");
+    } finally {
+      setDeletingBill(false);
+      setDeleteConfirmOpen(false);
+    }
+  };
 
   const handleStatusChange = async (newStatus: string) => {
     try {
@@ -122,7 +146,7 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
   const sgst = totalGst / 2;
   const grandTotal = invoice.total || 0;
   const paidAmount = invoice.paidAmount || 0;
-  const balance = invoice.balance ?? grandTotal - paidAmount;
+  const balance = invoice.status === "CANCELLED" ? 0 : (invoice.balance ?? grandTotal - paidAmount);
   const items = invoice.items || [];
   const company = DEFAULT_COMPANY_SETTINGS;
 
@@ -259,10 +283,21 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
               variant="outline"
               onClick={() => setCancelConfirmOpen(true)}
               disabled={updatingStatus}
+              className="text-amber-700 hover:bg-amber-50 hover:text-amber-800 border-amber-200 flex-1 sm:flex-initial text-xs gap-1.5 font-medium"
+            >
+              <AlertCircle className="w-3.5 h-3.5" />
+              <span>Cancel Bill (Void)</span>
+            </Button>
+          )}
+          {isSuperAdmin && (invoice.status === "DRAFT" || invoice.status === "CANCELLED") && paidAmount <= 0 && (
+            <Button
+              variant="outline"
+              onClick={() => setDeleteConfirmOpen(true)}
+              disabled={deletingBill}
               className="text-red-600 hover:bg-red-50 hover:text-red-700 border-red-200 flex-1 sm:flex-initial text-xs gap-1.5 font-medium"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Cancel Bill (Void)</span>
+              <span>Delete Bill</span>
             </Button>
           )}
         </div>
@@ -378,6 +413,16 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
         </div>
       )}
 
+
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        onOpenChange={setDeleteConfirmOpen}
+        title={`Permanently Delete Bill ${invoice.invoiceNo}?`}
+        description={`This will permanently remove ${invoice.invoiceNo} from the database. Only DRAFT or CANCELLED bills with 0 payments and no linked Delivery Challan can be deleted. Note: deleting an issued TTRC-BILL-* number leaves a sequential number gap.`}
+        destructive={true}
+        onConfirm={handlePermanentDelete}
+        loading={deletingBill}
+      />
 
       {/* Authoritative Standard Tax Invoice Container */}
       <div className="w-full overflow-x-auto pb-4">

@@ -29,7 +29,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       ...inv,
       total: fromPaise(inv.total),
       paidAmount: fromPaise(inv.paidAmount),
-      balance: fromPaise(inv.balance),
+      balance: inv.status === "CANCELLED" ? 0 : fromPaise(inv.balance),
     }));
 
     const formattedPayments = client.payments.map((pay) => ({
@@ -37,13 +37,14 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       amount: fromPaise(pay.amount),
     }));
 
+    const activeInvoices = client.invoices.filter((inv) => inv.status !== "CANCELLED");
     const formattedClient = {
       ...client,
       invoices: formattedInvoices,
       payments: formattedPayments,
-      totalInvoiced: fromPaise(client.invoices.reduce((sum, inv) => sum + inv.total, 0)),
+      totalInvoiced: fromPaise(activeInvoices.reduce((sum, inv) => sum + inv.total, 0)),
       totalPaid: fromPaise(client.payments.reduce((sum, pay) => sum + pay.amount, 0)),
-      outstandingBalance: fromPaise(client.invoices.reduce((sum, inv) => sum + inv.balance, 0)),
+      outstandingBalance: fromPaise(activeInvoices.reduce((sum, inv) => sum + inv.balance, 0)),
       createdAt: client.createdAt.toISOString(),
     };
 

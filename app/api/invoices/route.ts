@@ -89,7 +89,7 @@ export async function GET(req: NextRequest) {
       shippingCharge: shippingMap.get(i.id) || 0,
       total: fromPaise(i.total),
       paidAmount: fromPaise(i.paidAmount),
-      balance: fromPaise(i.balance),
+      balance: i.status === "CANCELLED" ? 0 : fromPaise(i.balance),
       items: i.items.map(item => ({
         ...item,
         unitPrice: fromPaise(item.unitPrice),

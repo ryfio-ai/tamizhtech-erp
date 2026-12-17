@@ -83,8 +83,9 @@ export async function GET(req: NextRequest) {
       rangeLabel = "Today (Daywise)";
     }
 
-    // 1. Period Bills
+    // 1. Period Bills (exclude CANCELLED from revenue)
     const periodInvoices = invoices.filter(i => {
+      if (i.status === "CANCELLED") return false;
       const d = new Date(i.date || i.createdAt);
       return d >= startDate && d <= endDate;
     });
@@ -111,8 +112,10 @@ export async function GET(req: NextRequest) {
     // Net Cashflow
     const netCashflow = periodPaymentsAmount - periodExpensesAmount;
 
-    // 4. Outstanding Balance across all invoices
-    const totalOutstandingBalance = fromPaise(invoices.reduce((sum, i) => sum + (Number(i.balance) || 0), 0));
+    // 4. Outstanding Balance across all non-cancelled invoices
+    const totalOutstandingBalance = fromPaise(
+      invoices.reduce((sum, i) => (i.status === "CANCELLED" ? sum : sum + (Number(i.balance) || 0)), 0)
+    );
 
     // 5. Low Stock Products
     const physicalProducts = products.filter(p => p.type === "PHYSICAL_PRODUCT");
@@ -128,7 +131,7 @@ export async function GET(req: NextRequest) {
       date: i.date.toISOString(),
       total: fromPaise(i.total),
       paidAmount: fromPaise(i.paidAmount),
-      balance: fromPaise(i.balance),
+      balance: i.status === "CANCELLED" ? 0 : fromPaise(i.balance),
       status: i.status,
     }));
 
@@ -140,7 +143,9 @@ export async function GET(req: NextRequest) {
       city: c.city,
       phone: c.phone,
       email: c.email,
-      outstandingBalance: fromPaise(c.invoices.reduce((sum, inv) => sum + (Number(inv.balance) || 0), 0)),
+      outstandingBalance: fromPaise(
+        c.invoices.reduce((sum, inv) => (inv.status === "CANCELLED" ? sum : sum + (Number(inv.balance) || 0)), 0)
+      ),
       status: c.status,
     }));
 

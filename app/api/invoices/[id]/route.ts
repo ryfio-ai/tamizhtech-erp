@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import clientPromise from "@/lib/mongodb";
+import clientPromise, { getMongoDb } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { toPaise, fromPaise, roundToPaise } from "@/lib/money";
 import { getAuthoritativeInvoiceFinancials } from "@/lib/invoiceService";
@@ -56,7 +56,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       shippingCharge: fromPaise(rawShippingPaise),
       total: fromPaise(invoice.total),
       paidAmount: fromPaise(invoice.paidAmount),
-      balance: fromPaise(invoice.balance),
+      balance: invoice.status === "CANCELLED" ? 0 : fromPaise(invoice.balance),
       clientName: invoice.client.name,
       clientPhone: invoice.client.phone,
       clientEmail: invoice.client.email,
@@ -183,16 +183,17 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       }
     }
     netPaidAmountPaise = Math.max(0, netPaidAmountPaise);
-    const balancePaise = Math.max(0, totalPaise - netPaidAmountPaise);
+    const calculatedBalancePaise = Math.max(0, totalPaise - netPaidAmountPaise);
 
     let nextStatus = body.status || current.status;
     if (nextStatus !== "CANCELLED") {
-      if (balancePaise <= 0 && totalPaise > 0) {
+      if (calculatedBalancePaise <= 0 && totalPaise > 0) {
         nextStatus = "PAID";
-      } else if (netPaidAmountPaise > 0 && balancePaise > 0) {
+      } else if (netPaidAmountPaise > 0 && calculatedBalancePaise > 0) {
         nextStatus = "PARTIALLY_PAID";
       }
     }
+    const balancePaise = nextStatus === "CANCELLED" ? 0 : calculatedBalancePaise;
 
     const isDraftPromotion =
       current.invoiceNo.startsWith("DRAFT-") &&
@@ -312,30 +313,125 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     const auth = await requireAuth("invoice.delete");
     if (!auth.success) return auth.response;
 
+    const permanent = new URL(req.url).searchParams.get("permanent") === "true";
+
     const invoice = await prisma.invoice.findUnique({
       where: { id: params.id },
       include: { payments: true, items: true },
     });
     if (!invoice) return NextResponse.json({ success: false, error: "Invoice not found" }, { status: 404 });
 
-    // 1. If physical inventory was deducted, safely return it to stock
-    if (invoice.status !== "DRAFT" && invoice.status !== "CANCELLED") {
-      await reverseStockForCancelledInvoice(params.id);
+    if (permanent) {
+      if (auth.context.role !== "SUPER_ADMIN") {
+        return NextResponse.json(
+          { success: false, error: "Forbidden: Only SUPER_ADMIN can permanently delete bills." },
+          { status: 403 }
+        );
+      }
+
+      if (invoice.status !== "DRAFT" && invoice.status !== "CANCELLED") {
+        return NextResponse.json(
+          { success: false, error: "Only DRAFT or CANCELLED bills can be permanently deleted. Cancel the bill first." },
+          { status: 400 }
+        );
+      }
+
+      const paymentsCount = await prisma.payment.count({ where: { invoiceId: params.id } });
+      if (paymentsCount > 0 || invoice.payments.length > 0) {
+        return NextResponse.json(
+          { success: false, error: "Cannot permanently delete a bill that has linked payments." },
+          { status: 409 }
+        );
+      }
+
+      const db = await getMongoDb();
+      const linkedChallans = await db
+        .collection("DeliveryChallan")
+        .countDocuments({
+          $or: [
+            { referenceId: params.id },
+            { referenceType: "INVOICE", referenceNo: invoice.invoiceNo },
+          ],
+        });
+      if (linkedChallans > 0) {
+        return NextResponse.json(
+          { success: false, error: "Cannot permanently delete a bill linked to a Delivery Challan." },
+          { status: 409 }
+        );
+      }
+
+      if (invoice.status === "CANCELLED") {
+        await reverseStockForCancelledInvoice(params.id, auth.context.userId);
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.quotation.updateMany({
+          where: { convertedToInvoiceId: params.id },
+          data: { convertedToInvoiceId: null },
+        });
+        await tx.invoiceItem.deleteMany({ where: { invoiceId: params.id } });
+        await tx.invoice.delete({ where: { id: params.id } });
+      });
+
+      try {
+        await prisma.auditLog.create({
+          data: {
+            userId: auth.context.userId,
+            action: "INVOICE_PERMANENTLY_DELETED",
+            module: "INVOICE",
+            entityId: params.id,
+            oldData: JSON.stringify({
+              invoiceNo: invoice.invoiceNo,
+              status: invoice.status,
+              total: fromPaise(invoice.total),
+            }),
+          },
+        });
+      } catch (auditErr) {
+        console.warn("AuditLog permanent delete invoice note:", auditErr);
+      }
+
+      return NextResponse.json({
+        success: true,
+        data: null,
+        message: `Bill ${invoice.invoiceNo} permanently deleted.`,
+      });
     }
 
-    // 2. Mark invoice as CANCELLED (Void) preserving audit number continuity
+    // 1. If physical inventory was deducted, safely return it to stock
+    if (invoice.status !== "DRAFT" && invoice.status !== "CANCELLED") {
+      await reverseStockForCancelledInvoice(params.id, auth.context.userId);
+    }
+
+    // 2. Mark invoice as CANCELLED (Void) preserving audit number continuity and zeroing receivable balance
     await prisma.invoice.update({
       where: { id: params.id },
       data: {
         status: "CANCELLED",
-        cancelledAt: new Date(),
+        cancelledAt: invoice.cancelledAt || new Date(),
+        balance: 0,
       },
     });
+
+    try {
+      await prisma.auditLog.create({
+        data: {
+          userId: auth.context.userId,
+          action: "INVOICE_CANCELLED",
+          module: "INVOICE",
+          entityId: params.id,
+          oldData: JSON.stringify({ status: invoice.status, balance: fromPaise(invoice.balance) }),
+          newData: JSON.stringify({ status: "CANCELLED", balance: 0 }),
+        },
+      });
+    } catch (auditErr) {
+      console.warn("AuditLog cancel invoice note:", auditErr);
+    }
 
     return NextResponse.json({
       success: true,
       data: null,
-      message: `Bill ${invoice.invoiceNo} marked as CANCELLED (Void). Sequential number is preserved for audit continuity.`,
+      message: `Bill ${invoice.invoiceNo} marked as CANCELLED (Void). Receivable balance cleared to ₹0.`,
     });
   } catch (error: any) {
     console.error("DELETE Invoice Error:", error);

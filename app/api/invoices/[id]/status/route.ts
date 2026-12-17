@@ -29,6 +29,13 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const updated = await prisma.$transaction(async (tx) => {
       const updateData: any = { status: status as any };
 
+      if (status === "CANCELLED") {
+        updateData.balance = 0;
+        updateData.cancelledAt = currentInvoice.cancelledAt || new Date();
+      } else if (currentInvoice.status === "CANCELLED") {
+        updateData.balance = Math.max(0, (currentInvoice.total || 0) - (currentInvoice.paidAmount || 0));
+      }
+
       // When transitioning to ISSUED (or subsequent non-draft state) from DRAFT, allocate official sequence number
       if (status !== "DRAFT" && status !== "CANCELLED" && currentInvoice.invoiceNo.startsWith("DRAFT-")) {
         const officialNo = await allocateInvoiceNoTx(tx);

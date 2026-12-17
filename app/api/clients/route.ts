@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
       ...(offsetParam ? { skip: Math.max(0, parseInt(offsetParam, 10) || 0) } : {}),
       include: {
         invoices: {
-          select: { total: true, balance: true },
+          select: { status: true, total: true, balance: true },
         },
         payments: {
           select: { amount: true },
@@ -65,14 +65,17 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    // Map to the expected UI Client type
-    const formattedClients = clients.map((c) => ({
-      ...c,
-      totalInvoiced: fromPaise(c.invoices.reduce((sum, inv) => sum + inv.total, 0)),
-      totalPaid: fromPaise(c.payments.reduce((sum, pay) => sum + pay.amount, 0)),
-      outstandingBalance: fromPaise(c.invoices.reduce((sum, inv) => sum + inv.balance, 0)),
-      createdAt: c.createdAt.toISOString(),
-    }));
+    // Map to the expected UI Client type (exclude CANCELLED invoices from totals/outstanding)
+    const formattedClients = clients.map((c) => {
+      const activeInvoices = c.invoices.filter((inv) => inv.status !== "CANCELLED");
+      return {
+        ...c,
+        totalInvoiced: fromPaise(activeInvoices.reduce((sum, inv) => sum + inv.total, 0)),
+        totalPaid: fromPaise(c.payments.reduce((sum, pay) => sum + pay.amount, 0)),
+        outstandingBalance: fromPaise(activeInvoices.reduce((sum, inv) => sum + inv.balance, 0)),
+        createdAt: c.createdAt.toISOString(),
+      };
+    });
 
     return NextResponse.json<ApiResponse<any[]>>(
       { success: true, data: formattedClients },

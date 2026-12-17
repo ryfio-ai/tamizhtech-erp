@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useState } from "react";
+import { useSession } from "next-auth/react";
 import { Invoice } from "@/types";
 import { DataTable, ColumnDef } from "@/components/shared/DataTable";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { FileText, Download, CreditCard, ChevronRight, Edit, Trash2, Mail, CheckCircle2, MessageCircle } from "lucide-react";
+import { FileText, Download, CreditCard, ChevronRight, Edit, Trash2, Mail, CheckCircle2, MessageCircle, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -20,21 +21,35 @@ interface InvoiceTableProps {
   onDelete?: (invoice: Invoice) => void;
 }
 
+function getInvoiceDisplayBalance(inv: Invoice): number {
+  if (inv.status === "CANCELLED") return 0;
+  return Math.max(0, inv.balance ?? (inv.total - (inv.paidAmount || 0)));
+}
+
+function canPermanentlyDeleteBill(inv: Invoice, isSuperAdmin: boolean): boolean {
+  if (!isSuperAdmin) return false;
+  if (inv.status !== "DRAFT" && inv.status !== "CANCELLED") return false;
+  return (inv.paidAmount || 0) <= 0;
+}
+
 export function InvoiceTable({ data = [], loading, onDelete }: InvoiceTableProps) {
   const router = useRouter();
+  const { data: session } = useSession();
+  const isSuperAdmin = (session?.user as any)?.role === "SUPER_ADMIN";
+  const [cancellingInvoice, setCancellingInvoice] = useState<Invoice | null>(null);
   const [deletingInvoice, setDeletingInvoice] = useState<Invoice | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
 
-  const handleConfirmDelete = async () => {
-    if (!deletingInvoice) return;
-    setIsDeleting(true);
+  const handleConfirmCancel = async () => {
+    if (!cancellingInvoice) return;
+    setIsProcessing(true);
     try {
-      const res = await fetch(`/api/invoices/${deletingInvoice.id}`, { method: "DELETE" });
+      const res = await fetch(`/api/invoices/${cancellingInvoice.id}`, { method: "DELETE" });
       const json = await res.json();
       if (json.success) {
-        toast.success(json.message || `Bill ${deletingInvoice.invoiceNo} cancelled successfully.`);
+        toast.success(json.message || `Bill ${cancellingInvoice.invoiceNo} cancelled successfully.`);
         if (onDelete) {
-          onDelete(deletingInvoice);
+          onDelete(cancellingInvoice);
         } else {
           router.refresh();
         }
@@ -44,7 +59,31 @@ export function InvoiceTable({ data = [], loading, onDelete }: InvoiceTableProps
     } catch (err: any) {
       toast.error(err.message || "Failed to cancel bill");
     } finally {
-      setIsDeleting(false);
+      setIsProcessing(false);
+      setCancellingInvoice(null);
+    }
+  };
+
+  const handleConfirmPermanentDelete = async () => {
+    if (!deletingInvoice) return;
+    setIsProcessing(true);
+    try {
+      const res = await fetch(`/api/invoices/${deletingInvoice.id}?permanent=true`, { method: "DELETE" });
+      const json = await res.json();
+      if (json.success) {
+        toast.success(json.message || `Bill ${deletingInvoice.invoiceNo} permanently deleted.`);
+        if (onDelete) {
+          onDelete(deletingInvoice);
+        } else {
+          router.refresh();
+        }
+      } else {
+        toast.error(json.error || "Failed to permanently delete bill");
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Failed to permanently delete bill");
+    } finally {
+      setIsProcessing(false);
       setDeletingInvoice(null);
     }
   };
@@ -95,7 +134,10 @@ export function InvoiceTable({ data = [], loading, onDelete }: InvoiceTableProps
       accessorKey: "balance",
       sortable: true,
       cell: (row) => {
-        const bal = row.balance ?? (row.total - (row.paidAmount || 0));
+        if (row.status === "CANCELLED") {
+          return <span className="text-slate-400 font-medium">Cancelled</span>;
+        }
+        const bal = getInvoiceDisplayBalance(row);
         return (
           <span className={bal > 0 ? "font-bold text-amber-600" : "text-green-600 font-medium"}>
             {bal > 0 ? `₹${Number(bal).toLocaleString("en-IN", { minimumFractionDigits: 2 })}` : "Settled"}
@@ -192,12 +234,24 @@ export function InvoiceTable({ data = [], loading, onDelete }: InvoiceTableProps
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setDeletingInvoice(row)}
-              className="h-8 px-2 text-xs text-gray-400 hover:text-red-600 hover:bg-red-50 gap-1 font-medium"
+              onClick={() => setCancellingInvoice(row)}
+              className="h-8 px-2 text-xs text-gray-400 hover:text-amber-600 hover:bg-amber-50 gap-1 font-medium"
               title="Cancel Bill (Void)"
             >
-              <Trash2 className="w-3 h-3 text-gray-400 hover:text-red-600" />
+              <XCircle className="w-3 h-3" />
               Cancel
+            </Button>
+          )}
+          {canPermanentlyDeleteBill(row, isSuperAdmin) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setDeletingInvoice(row)}
+              className="h-8 px-2 text-xs text-gray-400 hover:text-red-600 hover:bg-red-50 gap-1 font-medium"
+              title="Permanently Delete Bill (SUPER_ADMIN)"
+            >
+              <Trash2 className="w-3 h-3" />
+              Delete
             </Button>
           )}
         </div>
@@ -207,7 +261,7 @@ export function InvoiceTable({ data = [], loading, onDelete }: InvoiceTableProps
 
   // Mobile App Card (< 768px)
   const renderMobileCard = (inv: Invoice) => {
-    const bal = inv.balance ?? (inv.total - (inv.paidAmount || 0));
+    const bal = getInvoiceDisplayBalance(inv);
 
     return (
       <div
@@ -235,8 +289,8 @@ export function InvoiceTable({ data = [], loading, onDelete }: InvoiceTableProps
 
           <div className="text-right">
             <span className="text-[10px] uppercase text-ink-secondary block">Outstanding</span>
-            <span className={`font-bold text-sm ${bal > 0 ? "text-amber-600" : "text-green-600"}`}>
-              ₹{Number(bal).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+            <span className={`font-bold text-sm ${inv.status === "CANCELLED" ? "text-slate-400" : bal > 0 ? "text-amber-600" : "text-green-600"}`}>
+              {inv.status === "CANCELLED" ? "Cancelled" : `₹${Number(bal).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`}
             </span>
           </div>
         </div>
@@ -296,11 +350,23 @@ export function InvoiceTable({ data = [], loading, onDelete }: InvoiceTableProps
             <Button
               variant="outline"
               size="sm"
+              onClick={() => setCancellingInvoice(inv)}
+              className="flex-1 h-9 text-xs gap-1.5 text-amber-700 border-amber-200 hover:bg-amber-50 font-semibold"
+            >
+              <XCircle className="w-3.5 h-3.5" />
+              <span>Cancel</span>
+            </Button>
+          )}
+
+          {canPermanentlyDeleteBill(inv, isSuperAdmin) && (
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => setDeletingInvoice(inv)}
               className="flex-1 h-9 text-xs gap-1.5 text-red-600 border-red-200 hover:bg-red-50 font-semibold"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Cancel</span>
+              <span>Delete</span>
             </Button>
           )}
 
@@ -333,13 +399,23 @@ export function InvoiceTable({ data = [], loading, onDelete }: InvoiceTableProps
       />
 
       <ConfirmDialog
+        open={!!cancellingInvoice}
+        onOpenChange={(open) => !open && setCancellingInvoice(null)}
+        title={`Cancel Bill ${cancellingInvoice?.invoiceNo}?`}
+        description={`Are you sure you want to cancel bill ${cancellingInvoice?.invoiceNo}? It will be marked as CANCELLED (Void), its receivable balance will become ₹0, and any deducted stock will be returned to inventory.`}
+        destructive={true}
+        onConfirm={handleConfirmCancel}
+        loading={isProcessing}
+      />
+
+      <ConfirmDialog
         open={!!deletingInvoice}
         onOpenChange={(open) => !open && setDeletingInvoice(null)}
-        title={`Cancel Bill ${deletingInvoice?.invoiceNo}?`}
-        description={`Are you sure you want to cancel bill ${deletingInvoice?.invoiceNo}? It will be marked as CANCELLED (Void) and any deducted stock will be returned to inventory. The invoice number is preserved to avoid sequential numbering gaps.`}
+        title={`Permanently Delete Bill ${deletingInvoice?.invoiceNo}?`}
+        description={`This will permanently remove ${deletingInvoice?.invoiceNo} from the database. Only DRAFT or CANCELLED bills with 0 payments and no linked Delivery Challan can be deleted. Note: deleting an issued TTRC-BILL-* number leaves a sequential number gap.`}
         destructive={true}
-        onConfirm={handleConfirmDelete}
-        loading={isDeleting}
+        onConfirm={handleConfirmPermanentDelete}
+        loading={isProcessing}
       />
     </>
   );

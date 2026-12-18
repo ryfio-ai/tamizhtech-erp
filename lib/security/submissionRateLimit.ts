@@ -1,3 +1,5 @@
+import crypto from "crypto";
+
 /**
  * TAMIZHTECH ERP 2.0 — PUBLIC SUBMISSION RATE LIMITER
  * Edge / Serverless resilient rate limiting:
@@ -96,14 +98,60 @@ export async function checkSubmissionRateLimit(ip: string): Promise<RateLimitRes
   };
 }
 
+const PROXY_SIGNATURE_TTL_MS = 5 * 60 * 1000;
+const SINGLE_IP_PATTERN = /^[0-9a-fA-F:.]{3,64}$/;
+
+export function verifySignedProxyClientIp(req: Request, nowMs = Date.now()): string | null {
+  const secret = (process.env.PUBLIC_PROXY_SECRET || "").trim();
+  if (!secret) return null;
+
+  const clientIp = (req.headers.get("x-tt-client-ip") || "").trim();
+  const tsRaw = (req.headers.get("x-tt-proxy-ts") || "").trim();
+  const sigHex = (req.headers.get("x-tt-proxy-sig") || "").trim().toLowerCase();
+
+  if (!clientIp || !tsRaw || !sigHex) return null;
+  if (!SINGLE_IP_PATTERN.test(clientIp)) return null;
+  if (!/^[0-9a-f]{64}$/.test(sigHex)) return null;
+
+  const tsNum = Number(tsRaw);
+  if (!Number.isFinite(tsNum) || Math.abs(nowMs - tsNum) > PROXY_SIGNATURE_TTL_MS) {
+    return null;
+  }
+
+  const expectedHex = crypto
+    .createHmac("sha256", secret)
+    .update(`${tsRaw}:${clientIp}`)
+    .digest("hex");
+
+  const actualBuf = Buffer.from(sigHex, "hex");
+  const expectedBuf = Buffer.from(expectedHex, "hex");
+  if (actualBuf.length !== expectedBuf.length) return null;
+  if (!crypto.timingSafeEqual(actualBuf, expectedBuf)) return null;
+
+  return clientIp;
+}
+
 export function extractClientIp(req: Request): string {
+  const signedIp = verifySignedProxyClientIp(req);
+  if (signedIp) {
+    return signedIp;
+  }
+
+  const vercelForwarded = req.headers.get("x-vercel-forwarded-for");
+  if (vercelForwarded) {
+    return vercelForwarded.split(",")[0].trim();
+  }
+  const cfIp = req.headers.get("cf-connecting-ip");
+  if (cfIp) {
+    return cfIp.trim();
+  }
+  const realIp = req.headers.get("x-real-ip");
+  if (realIp) {
+    return realIp.trim();
+  }
   const forwardedFor = req.headers.get("x-forwarded-for");
   if (forwardedFor) {
     return forwardedFor.split(",")[0].trim();
   }
-  return (
-    req.headers.get("cf-connecting-ip") ||
-    req.headers.get("x-real-ip") ||
-    "127.0.0.1"
-  );
+  return "127.0.0.1";
 }

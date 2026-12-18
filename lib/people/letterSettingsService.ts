@@ -683,7 +683,9 @@ export async function resolveServerLetterVisualAssets(
 
   const activeSignatories = settings.signatories.filter((s) => s.active !== false);
   const chosenList: LetterSignatoryRecord[] =
-    signatoryChoice === "BOTH"
+    signatoryChoice === "NONE"
+      ? []
+      : signatoryChoice === "BOTH"
       ? [
           activeSignatories.find((s) => s.id === "A") || settings.signatories[0],
           activeSignatories.find((s) => s.id === "B") || settings.signatories[1],

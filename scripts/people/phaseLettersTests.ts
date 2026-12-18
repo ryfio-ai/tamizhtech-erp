@@ -28,10 +28,12 @@ import {
   SIG_BOX_WIDTH_PX,
   SIG_BOX_HEIGHT_PX,
   SIG_RIGHT_COL_START_PX,
+  buildCustomLetterheadPdf,
   buildFlattenedImageOnlyPdf,
   fitImageInFixedBox,
   indefiniteArticle,
   interpolateLetterTemplate,
+  renderCustomLetterheadToRgbBuffers,
   renderPagesToRgbBuffers,
   renderRichTextJoinedString,
 } from "../../lib/people/rasterPdfEngine";
@@ -539,6 +541,46 @@ async function runTests() {
   assert(leftCol.nameMinY - leftCol.sigMaxY >= 20, "Missing 2mm gap between box bottom and name");
   assert(DPI_300_HEIGHT === 3508);
   console.log(`[PASS] BOTH fixed 55x18mm signature boxes & aligned name baselines verified (leftNameY=${leftCol.nameMinY}, rightNameY=${rightCol.nameMinY}, diff=0px)`);
+
+  // 11. Custom Letterhead PDF (manual content) + default Registered/Corporate addresses
+  assert(
+    DEFAULT_LETTER_SETTINGS.registeredOfficeAddress.includes("14/34, Kalarpatti, Idappadi, Salem"),
+    "Default Registered Office Address must match Salem incorporation address"
+  );
+  assert(
+    DEFAULT_LETTER_SETTINGS.communicationAddress.includes("Thiruchendur Gdn Rd, Kurumbapalayam"),
+    "Default Corporate Working Office must match Coimbatore address"
+  );
+  const customPages = renderCustomLetterheadToRgbBuffers({
+    company,
+    logoDataUri,
+    signatories: sampleProps.signatories,
+    issueDateFormatted: "18 December 2026",
+    refNo: "TTPL/GEN/2026/001",
+    recipientBlock: "The Branch Manager,\nState Bank of India,\nCoimbatore",
+    title: "AUTHORIZATION LETTER",
+    subject: "Authorized Signatory Confirmation",
+    salutation: "Dear Sir/Madam,",
+    bodyContent: Array.from({ length: 28 }, (_, i) => `Paragraph ${i + 1}: **Tamizh Tech Private Limited** authorizes the bearer for official banking verification on letterhead.`).join("\n\n"),
+    closingLine: "Yours sincerely,",
+    isDraft: false,
+    includeQr: false,
+  });
+  assert(customPages.length >= 2, "Expected long custom content to paginate cleanly onto multiple pages");
+  const customPdf = buildCustomLetterheadPdf({
+    company,
+    logoDataUri,
+    signatories: sampleProps.signatories.slice(0, 1),
+    issueDateFormatted: "18 December 2026",
+    refNo: "TTPL/GEN/2026/002",
+    title: "TO WHOMSOEVER IT MAY CONCERN",
+    bodyContent: "Short confirmation letter rendered without QR code.",
+    isDraft: false,
+    includeQr: false,
+  });
+  const customStr = customPdf.toString("latin1");
+  assert(customStr.includes("%PDF-1.7") && !customStr.includes("/Type /Font"), "Custom PDF must be image-only 0-font");
+  console.log(`[PASS] Custom Letterhead PDF (${customPages.length}-page pagination, header/footer/signatures, QR-free by default) & defaults verified`);
 
   void DEFAULT_EMAIL_TEMPLATES;
   console.log("\nAll Letters & Certificates tests PASSED.");

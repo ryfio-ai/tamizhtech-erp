@@ -887,9 +887,36 @@ function drawPlainWrapped(
   return y;
 }
 
+interface LetterHeaderFooterProps {
+  company: OfficialLetterCompanyProps;
+  logoDataUri?: string;
+  isDraft: boolean;
+  verifyUrl?: string;
+  includeVerifyLine?: boolean;
+}
+
+export interface CustomLetterheadPdfProps {
+  company: OfficialLetterCompanyProps;
+  logoDataUri?: string;
+  logoSvgXml?: string;
+  signatories: ResolvedPdfSignatory[];
+  issueDateFormatted: string;
+  refNo?: string;
+  recipientBlock?: string;
+  title?: string;
+  subject?: string;
+  salutation?: string;
+  bodyContent: string;
+  closingLine?: string;
+  isDraft: boolean;
+  includeQr?: boolean;
+  verifyUrl?: string;
+  qrDataUri?: string;
+}
+
 function drawHeaderAndBackground(
   canvas: RasterCanvas,
-  props: OfficialLetterPdfProps,
+  props: LetterHeaderFooterProps,
   displayRef: string,
   fullName: string
 ) {
@@ -975,11 +1002,11 @@ function drawHeaderAndBackground(
 
 function drawFooter(
   canvas: RasterCanvas,
-  props: OfficialLetterPdfProps,
+  props: LetterHeaderFooterProps,
   displayRef: string,
   fullName: string
 ) {
-  const { company, verifyUrl, isDraft } = props;
+  const { company, verifyUrl, isDraft, includeVerifyLine = true } = props;
   const marginL = 155;
   const contentW = canvas.width - 2 * marginL;
   const footerRuleY = 3215;
@@ -1002,22 +1029,24 @@ function drawFooter(
     "center"
   );
 
-  const validLine = isDraft
-    ? "DRAFT PREVIEW – Official verification URL issued only upon Super Admin approval."
-    : `This document is valid only when verified at ${verifyUrl || "https://tamizhtech-erp.vercel.app"}. Any alteration renders it invalid.`;
+  if (includeVerifyLine) {
+    const validLine = isDraft
+      ? "DRAFT PREVIEW – Official verification URL issued only upon Super Admin approval."
+      : `This document is valid only when verified at ${verifyUrl || "https://tamizhtech-erp.vercel.app"}. Any alteration renders it invalid.`;
 
-  y = drawPlainWrapped(
-    canvas,
-    validLine,
-    marginL,
-    y + 4,
-    contentW,
-    29,
-    36,
-    COL_NAVY,
-    true,
-    "center"
-  );
+    y = drawPlainWrapped(
+      canvas,
+      validLine,
+      marginL,
+      y + 4,
+      contentW,
+      29,
+      36,
+      COL_NAVY,
+      true,
+      "center"
+    );
+  }
 
   const micro = isDraft
     ? `DRAFT · ${fullName} · ${company.companyNameBody}`
@@ -1034,6 +1063,116 @@ function drawFooter(
     false,
     "center"
   );
+}
+
+function drawSignatoriesAndQr(
+  canvas: RasterCanvas,
+  params: {
+    marginL: number;
+    contentW: number;
+    yAfterBody: number;
+    footerRuleY: number;
+    signatories: ResolvedPdfSignatory[];
+    isDraft: boolean;
+    closingSalutation?: string;
+    qrDataUri?: string;
+    verifyUrl?: string;
+    displayRef: string;
+  }
+) {
+  const {
+    marginL,
+    contentW,
+    yAfterBody,
+    footerRuleY,
+    signatories,
+    isDraft,
+    closingSalutation = "Yours sincerely,",
+    qrDataUri,
+    verifyUrl,
+    displayRef,
+  } = params;
+
+  const sigBoxW = SIG_BOX_WIDTH_PX; // 650 px (55 mm)
+  const sigBoxH = SIG_BOX_HEIGHT_PX; // 213 px (18 mm)
+  const sigToNameGapPx = SIG_NAME_GAP_PX; // 24 px (~2 mm below box bottom)
+  const nameAscenderPx = 29;
+  const isBoth = signatories.length > 1;
+  const sigColXs = isBoth ? [marginL, SIG_RIGHT_COL_START_PX] : [marginL];
+
+  // Fixed Y for box & name baseline shared across every signatory block
+  const sigStartY = Math.min(yAfterBody + 125, footerRuleY - 430);
+  const sigBoxTopY = sigStartY + 24;
+  const sigBoxBottomY = sigBoxTopY + sigBoxH;
+  const sigNameBaseY = sigBoxBottomY + sigToNameGapPx + nameAscenderPx;
+
+  for (let si = 0; si < signatories.length; si++) {
+    const sig = signatories[si];
+    const sigColX = sigColXs[si] ?? marginL + si * (SIG_RIGHT_COL_START_PX - marginL);
+
+    if (si === 0 && closingSalutation) {
+      canvas.drawText(closingSalutation, sigColX, sigStartY, 38, COL_BODY, false);
+    }
+
+    if (isDraft) {
+      canvas.fillRect(sigColX, sigBoxTopY, sigBoxW, sigBoxH, COL_DRAFT_BG);
+      canvas.strokeRect(sigColX, sigBoxTopY, sigBoxW, sigBoxH, 2, [203, 213, 225]);
+      const draftLabel = "[Signature applied on approval]";
+      const dlW = canvas.measureText(draftLabel, 29, false);
+      canvas.drawText(
+        draftLabel,
+        sigColX + Math.max(16, Math.round((sigBoxW - dlW) / 2)),
+        sigBoxTopY + Math.round(sigBoxH / 2) + 10,
+        29,
+        [100, 116, 139],
+        false
+      );
+    } else if (sig.signatureDataUri) {
+      canvas.drawPngImage(
+        sig.signatureDataUri,
+        sigColX,
+        sigBoxTopY,
+        sigBoxW,
+        sigBoxH,
+        1,
+        false,
+        true,
+        "bottomLeft"
+      );
+    }
+
+    let sy = sigNameBaseY;
+    canvas.drawText(sig.name, sigColX, sy, 39, COL_NAVY, true);
+    sy += 42;
+    canvas.drawText(sig.designation, sigColX, sy, 33, COL_BODY, false);
+    sy += 38;
+    canvas.drawText(sig.line3, sigColX, sy, 33, COL_BODY, false);
+    sy += 38;
+    canvas.drawText(sig.line4, sigColX, sy, 33, COL_BODY, false);
+  }
+
+  // Bottom-right ~22 mm QR code + caption anchored cleanly above footer (only when QR supplied)
+  const qrSize = 260;
+  const qrX = marginL + contentW - qrSize;
+  const qrY = footerRuleY - 405;
+  if (!isDraft && qrDataUri) {
+    canvas.drawPngImage(qrDataUri, qrX, qrY, qrSize, qrSize, 1, true);
+    const capY = qrY + qrSize + 30;
+    drawPlainWrapped(
+      canvas,
+      `Verify: ${verifyUrl || ""}`,
+      qrX - 360,
+      capY,
+      qrSize + 360,
+      25,
+      30,
+      COL_GREY,
+      false,
+      "right"
+    );
+    const refCapW = canvas.measureText(`Ref: ${displayRef}`, 25, false);
+    canvas.drawText(`Ref: ${displayRef}`, marginL + contentW - refCapW, capY + 62, 25, COL_GREY, false);
+  }
 }
 
 export function renderPagesToRgbBuffers(props: OfficialLetterPdfProps): Uint8Array[] {
@@ -1360,87 +1499,17 @@ export function renderPagesToRgbBuffers(props: OfficialLetterPdfProps): Uint8Arr
 
   // ─── Signatories (~14 mm after last paragraph) & Bottom-Right QR Block ─────
   const footerRuleY = 3215;
-  const sigBoxW = SIG_BOX_WIDTH_PX; // 650 px (55 mm)
-  const sigBoxH = SIG_BOX_HEIGHT_PX; // 213 px (18 mm)
-  const sigToNameGapPx = SIG_NAME_GAP_PX; // 24 px (~2 mm below box bottom)
-  const nameAscenderPx = 29;
-  const isBoth = signatories.length > 1;
-  // Equal side-by-side columns: left at margin, right starting at ~85 mm; clears bottom-right QR
-  const sigColXs = isBoth ? [marginL, SIG_RIGHT_COL_START_PX] : [marginL];
-
-  // Fixed Y for box & name baseline shared across every signatory block
-  const sigStartY = Math.min(y + 125, footerRuleY - 430);
-  const sigBoxTopY = sigStartY + 24;
-  const sigBoxBottomY = sigBoxTopY + sigBoxH;
-  const sigNameBaseY = sigBoxBottomY + sigToNameGapPx + nameAscenderPx;
-
-  for (let si = 0; si < signatories.length; si++) {
-    const sig = signatories[si];
-    const sigColX = sigColXs[si] ?? marginL + si * (SIG_RIGHT_COL_START_PX - marginL);
-
-    if (si === 0) {
-      p1.drawText("Yours sincerely,", sigColX, sigStartY, 38, COL_BODY, false);
-    }
-
-    if (isDraft) {
-      p1.fillRect(sigColX, sigBoxTopY, sigBoxW, sigBoxH, COL_DRAFT_BG);
-      p1.strokeRect(sigColX, sigBoxTopY, sigBoxW, sigBoxH, 2, [203, 213, 225]);
-      const draftLabel = "[Signature applied on approval]";
-      const dlW = p1.measureText(draftLabel, 29, false);
-      p1.drawText(
-        draftLabel,
-        sigColX + Math.max(16, Math.round((sigBoxW - dlW) / 2)),
-        sigBoxTopY + Math.round(sigBoxH / 2) + 10,
-        29,
-        [100, 116, 139],
-        false
-      );
-    } else if (sig.signatureDataUri) {
-      p1.drawPngImage(
-        sig.signatureDataUri,
-        sigColX,
-        sigBoxTopY,
-        sigBoxW,
-        sigBoxH,
-        1,
-        false,
-        true,
-        "bottomLeft"
-      );
-    }
-
-    let sy = sigNameBaseY;
-    p1.drawText(sig.name, sigColX, sy, 39, COL_NAVY, true);
-    sy += 42;
-    p1.drawText(sig.designation, sigColX, sy, 33, COL_BODY, false);
-    sy += 38;
-    p1.drawText(sig.line3, sigColX, sy, 33, COL_BODY, false);
-    sy += 38;
-    p1.drawText(sig.line4, sigColX, sy, 33, COL_BODY, false);
-  }
-
-  // Bottom-right ~22 mm QR code + caption anchored cleanly above footer
-  const qrSize = 260; // ~22 mm at 300 DPI
-  const qrX = marginL + contentW - qrSize;
-  const qrY = footerRuleY - 405;
-  if (!isDraft && qrDataUri) {
-    p1.drawPngImage(qrDataUri, qrX, qrY, qrSize, qrSize, 1, true);
-    const capY = qrY + qrSize + 30;
-    drawPlainWrapped(
-      p1,
-      `Verify: ${verifyUrl || ""}`,
-      qrX - 360,
-      capY,
-      qrSize + 360,
-      25,
-      30,
-      COL_GREY,
-      false,
-      "right"
-    );
-    const refCapW = p1.measureText(`Ref: ${displayRef}`, 25, false);
-    p1.drawText(`Ref: ${displayRef}`, marginL + contentW - refCapW, capY + 62, 25, COL_GREY, false);
-  }
+  drawSignatoriesAndQr(p1, {
+    marginL,
+    contentW,
+    yAfterBody: y,
+    footerRuleY,
+    signatories,
+    isDraft,
+    qrDataUri,
+    verifyUrl,
+    displayRef,
+  });
 
   drawFooter(p1, props, displayRef, fullName);
 
@@ -1531,27 +1600,15 @@ function pdfDateString(d: Date): string {
   );
 }
 
-/**
- * Generates an image-only PDF (zero /Font objects, zero BT/Tj extractable text)
- * with 300 DPI (2480x3508) FlateDecode RGB raster images and PDF metadata.
- */
-export function buildFlattenedImageOnlyPdf(props: OfficialLetterPdfProps): Buffer {
-  const pagesRgb = renderPagesToRgbBuffers(props);
+export function buildFlattenedImageOnlyPdfFromPages(
+  pagesRgb: Uint8Array[],
+  meta: { title: string; author: string; subject: string }
+): Buffer {
   const compressedPages = pagesRgb.map((rgb) => zlib.deflateSync(rgb, { level: 6 }));
+  const cleanTitle = meta.title.replace(/[()\\]/g, "");
+  const cleanAuthor = meta.author.replace(/[()\\]/g, "");
+  const cleanSubject = meta.subject.replace(/[()\\]/g, "");
 
-  const displayRef = props.isDraft ? "DRAFT" : props.letterNo;
-  const cleanTitle = `${cleanTemplateEscapes(props.template.title)} - ${displayRef}`.replace(/[()\\]/g, "");
-  const cleanAuthor = props.company.companyNameBody.replace(/[()\\]/g, "");
-  const cleanSubject = displayRef.replace(/[()\\]/g, "");
-
-  // Object allocation:
-  // 1: Catalog
-  // 2: Pages
-  // 3: Info
-  // For each page i:
-  //   4 + i*3 + 0: Page
-  //   4 + i*3 + 1: Contents stream
-  //   4 + i*3 + 2: Image XObject (/Subtype /Image 2480x3508)
   const pageCount = compressedPages.length;
   const pageKids: string[] = [];
   for (let i = 0; i < pageCount; i++) {
@@ -1624,4 +1681,205 @@ export function buildFlattenedImageOnlyPdf(props: OfficialLetterPdfProps): Buffe
 
   parts.push(Buffer.from(xrefLines.join("") + trailer, "ascii"));
   return Buffer.concat(parts);
+}
+
+/**
+ * Generates an image-only PDF (zero /Font objects, zero BT/Tj extractable text)
+ * with 300 DPI (2480x3508) FlateDecode RGB raster images and PDF metadata.
+ */
+export function buildFlattenedImageOnlyPdf(props: OfficialLetterPdfProps): Buffer {
+  const pagesRgb = renderPagesToRgbBuffers(props);
+  const displayRef = props.isDraft ? "DRAFT" : props.letterNo;
+  return buildFlattenedImageOnlyPdfFromPages(pagesRgb, {
+    title: `${cleanTemplateEscapes(props.template.title)} - ${displayRef}`,
+    author: props.company.companyNameBody,
+    subject: displayRef,
+  });
+}
+
+/**
+ * Renders a free-form manually authored center document onto the exact official letterhead
+ * (identical corporate header, orange rule, guilloche weave, registered office footer, and signatures).
+ */
+export function renderCustomLetterheadToRgbBuffers(
+  props: CustomLetterheadPdfProps
+): Uint8Array[] {
+  const {
+    company,
+    logoDataUri,
+    signatories,
+    issueDateFormatted,
+    refNo,
+    recipientBlock,
+    title,
+    subject,
+    salutation,
+    bodyContent,
+    closingLine,
+    isDraft,
+    includeQr = false,
+    verifyUrl,
+    qrDataUri,
+  } = props;
+
+  const displayRef = refNo?.trim() || (isDraft ? "DRAFT" : "TTPL/DOC");
+  const recipientFirstLine =
+    (recipientBlock || "")
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .find(Boolean) ||
+    title?.trim() ||
+    company.companyNameBody;
+
+  const headerFooterProps: LetterHeaderFooterProps = {
+    company,
+    logoDataUri,
+    isDraft,
+    verifyUrl,
+    includeVerifyLine: Boolean(includeQr),
+  };
+
+  const marginL = 155;
+  const footerRuleY = 3215;
+  const maxBodyY = footerRuleY - 120;
+  const pages: RasterCanvas[] = [];
+
+  const createPage = () => {
+    const c = new RasterCanvas();
+    const ruleY = drawHeaderAndBackground(c, headerFooterProps, displayRef, recipientFirstLine);
+    pages.push(c);
+    return { c, contentW: c.width - 2 * marginL, startY: ruleY + 71 };
+  };
+
+  let { c: cur, contentW, startY: y } = createPage();
+
+  const ensureSpace = (neededPx: number) => {
+    if (y + neededPx > maxBodyY) {
+      drawFooter(cur, headerFooterProps, displayRef, recipientFirstLine);
+      const next = createPage();
+      cur = next.c;
+      contentW = next.contentW;
+      y = next.startY;
+    }
+  };
+
+  // Date (left) + optional Ref (right)
+  const datePrefixW = cur.measureText("Date: ", 40, true);
+  cur.drawText("Date: ", marginL, y, 40, COL_DARK, true);
+  cur.drawText(issueDateFormatted, marginL + datePrefixW, y, 40, COL_BODY, false);
+
+  if (refNo?.trim()) {
+    const refPrefixW = cur.measureText("Ref: ", 40, true);
+    const refValW = cur.measureText(refNo.trim(), 40, false);
+    const refStartX = marginL + contentW - refPrefixW - refValW;
+    cur.drawText("Ref: ", refStartX, y, 40, COL_DARK, true);
+    cur.drawText(refNo.trim(), refStartX + refPrefixW, y, 40, COL_BODY, false);
+  }
+  y += 88;
+
+  // Optional Centered Title
+  if (title?.trim()) {
+    const cleanT = cleanTemplateEscapes(title.trim());
+    const tW = cur.measureText(cleanT, 64, true);
+    if (tW <= contentW) {
+      cur.drawText(cleanT, marginL + (contentW - tW) / 2, y, 64, COL_NAVY, true);
+      y += 90;
+    } else {
+      y = drawPlainWrapped(cur, cleanT, marginL, y, contentW, 56, 68, COL_NAVY, true, "center");
+      y += 30;
+    }
+  }
+
+  const bodyFont = 41;
+  const bodyLH = 54;
+
+  // Optional Recipient "To" Block
+  if (recipientBlock?.trim()) {
+    ensureSpace(bodyLH * 2);
+    cur.drawText("To", marginL, y, bodyFont, COL_DARK, true);
+    y += bodyLH;
+    for (const line of recipientBlock.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        y += 18;
+        continue;
+      }
+      ensureSpace(bodyLH + 20);
+      y = drawPlainWrapped(cur, trimmed, marginL, y, contentW, bodyFont, bodyLH - 4, COL_BODY, false);
+    }
+    y += 20;
+  }
+
+  // Optional Subject
+  if (subject?.trim()) {
+    ensureSpace(bodyLH * 2);
+    const subjLine = /^subject\b/i.test(subject.trim())
+      ? subject.trim()
+      : `Subject: ${subject.trim()}`;
+    y = drawPlainWrapped(cur, subjLine, marginL, y, contentW, bodyFont, bodyLH, COL_DARK, true);
+    y += 18;
+  }
+
+  // Optional Salutation
+  if (salutation?.trim()) {
+    ensureSpace(bodyLH + 20);
+    cur.drawText(salutation.trim(), marginL, y, bodyFont, COL_BODY, false);
+    y += bodyLH + 14;
+  }
+
+  // Manual Center Body (blank lines separate paragraphs; single newlines force line breaks; **bold** supported)
+  const paragraphs = bodyContent
+    .replace(/\r\n/g, "\n")
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  for (const para of paragraphs) {
+    const subLines = para.split("\n");
+    for (const sub of subLines) {
+      const t = sub.trim();
+      if (!t) continue;
+      const approxLines = Math.max(1, Math.ceil(t.length / 78));
+      ensureSpace(approxLines * bodyLH + 20);
+      y = drawParagraph(cur, t, marginL, y, contentW, bodyFont, bodyLH, COL_BODY, true);
+    }
+    y += 22;
+  }
+
+  // Ensure signature block (~440 px height) fits cleanly above footer on last page
+  const sigNeededPx = signatories.length > 0 || (includeQr && qrDataUri) ? 440 : 80;
+  if (y + sigNeededPx > footerRuleY) {
+    drawFooter(cur, headerFooterProps, displayRef, recipientFirstLine);
+    const next = createPage();
+    cur = next.c;
+    contentW = next.contentW;
+    y = next.startY;
+  }
+
+  drawSignatoriesAndQr(cur, {
+    marginL,
+    contentW,
+    yAfterBody: y,
+    footerRuleY,
+    signatories,
+    isDraft,
+    closingSalutation:
+      signatories.length > 0 ? closingLine?.trim() || "Yours sincerely," : "",
+    qrDataUri: includeQr ? qrDataUri : undefined,
+    verifyUrl: includeQr ? verifyUrl : undefined,
+    displayRef,
+  });
+
+  drawFooter(cur, headerFooterProps, displayRef, recipientFirstLine);
+  return pages.map((p) => p.data);
+}
+
+export function buildCustomLetterheadPdf(props: CustomLetterheadPdfProps): Buffer {
+  const pagesRgb = renderCustomLetterheadToRgbBuffers(props);
+  const titleStr = props.title?.trim() || props.subject?.trim() || "Tamizh Tech Letterhead";
+  return buildFlattenedImageOnlyPdfFromPages(pagesRgb, {
+    title: cleanTemplateEscapes(titleStr),
+    author: props.company.companyNameBody,
+    subject: props.refNo?.trim() || "Official Letter",
+  });
 }

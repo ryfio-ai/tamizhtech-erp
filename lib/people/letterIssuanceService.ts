@@ -36,8 +36,10 @@ import {
   signPdfWithPkcs12,
 } from "@/lib/people/pdfSecurity";
 import {
+  buildCustomLetterheadPdf,
   buildFlattenedImageOnlyPdf,
   cleanTemplateEscapes,
+  CustomLetterheadPdfProps,
   OfficialLetterPdfProps,
   SalaryBreakupRow,
 } from "@/lib/people/rasterPdfEngine";
@@ -211,8 +213,8 @@ export async function checkVerifyUrlReachable(verifyBaseUrl: string): Promise<{
   }
 }
 
-export async function renderLetterBufferFromProps(
-  props: OfficialLetterPdfProps,
+export async function finalizeProtectedLetterPdf(
+  rawPdf: Buffer,
   options?: { applyEncryptionLock?: boolean; applyDigitalSignature?: boolean }
 ): Promise<{
   pdfBuffer: Buffer;
@@ -220,18 +222,15 @@ export async function renderLetterBufferFromProps(
   digitallySigned: boolean;
   signerSubject: string | null;
 }> {
-  // 1. Always render true 300 DPI image-only flattened PDF (zero extractable text, guilloche, diagonal microtext)
-  let working = buildFlattenedImageOnlyPdf(props);
+  let working = rawPdf;
   let fileEncryptionKey: Buffer | undefined;
 
-  // 2. Apply AES-256 (V=5, R=6) permissions lock (disallow editing/copying/assembly)
   if (options?.applyEncryptionLock !== false) {
     const locked = lockPdfDisallowEditingWithKey(working, process.env.PEOPLE_ENCRYPTION_KEY);
     working = locked.pdf;
     fileEncryptionKey = locked.fileEncryptionKey;
   }
 
-  // 3. Apply PAdES DocMDP P=1 digital signature when PKCS#12 DSC cert configured
   let digitallySigned = false;
   let signerSubject: string | null = null;
   if (options?.applyDigitalSignature !== false) {
@@ -252,6 +251,204 @@ export async function renderLetterBufferFromProps(
 
   const sha256Hash = crypto.createHash("sha256").update(working).digest("hex");
   return { pdfBuffer: working, sha256Hash, digitallySigned, signerSubject };
+}
+
+export async function renderLetterBufferFromProps(
+  props: OfficialLetterPdfProps,
+  options?: { applyEncryptionLock?: boolean; applyDigitalSignature?: boolean }
+): Promise<{
+  pdfBuffer: Buffer;
+  sha256Hash: string;
+  digitallySigned: boolean;
+  signerSubject: string | null;
+}> {
+  const raw = buildFlattenedImageOnlyPdf(props);
+  return finalizeProtectedLetterPdf(raw, options);
+}
+
+export interface CustomLetterheadRequest {
+  mode: "preview" | "download";
+  signatoryChoice?: SignatoryChoice;
+  issueDate?: string;
+  refNo?: string;
+  recipientBlock?: string;
+  title?: string;
+  subject?: string;
+  salutation?: string;
+  bodyContent: string;
+  closingLine?: string;
+  includeQr?: boolean;
+  requestOrigin?: string;
+}
+
+export async function generateCustomLetterheadDocument(
+  input: CustomLetterheadRequest,
+  actor: { userId: string }
+): Promise<{
+  pdfBuffer: Buffer;
+  filename: string;
+  sha256Hash: string;
+  letterNo: string | null;
+  verificationId: string | null;
+}> {
+  const settings = await getRawLetterSettings();
+  const isDraft = input.mode !== "download";
+  const bodyContent = String(input.bodyContent || "").trim();
+  if (!bodyContent) {
+    throw new Error("Center body content is required.");
+  }
+
+  const includeQr = Boolean(input.includeQr);
+  const issueDateObj = input.issueDate ? new Date(input.issueDate) : new Date();
+  const validDate = !isNaN(issueDateObj.getTime()) ? issueDateObj : new Date();
+  const issueDateFormatted = formatLongDateDDMonthYYYY(validDate);
+  const signatoryChoice = input.signatoryChoice || "A";
+
+  const assets = await resolveServerLetterVisualAssets(
+    settings,
+    signatoryChoice,
+    !isDraft
+  );
+
+  let verificationId: string | null = null;
+  let verifyUrl: string | undefined;
+  let qrDataUri: string | undefined;
+  let trackedLetterNo: string | null = input.refNo?.trim() || null;
+
+  if (!isDraft && includeQr) {
+    const baseUrl = resolveVerifyBaseUrl(settings, input.requestOrigin);
+    verificationId = crypto.randomBytes(12).toString("hex");
+    verifyUrl = `${baseUrl}/people-public/verify/letter/${verificationId}`;
+    qrDataUri = await QRCode.toDataURL(verifyUrl, {
+      margin: 1,
+      width: 260,
+      errorCorrectionLevel: "M",
+    });
+    if (!trackedLetterNo) {
+      const yy = validDate.getFullYear();
+      trackedLetterNo = await allocatePeopleSequence(
+        `CUSTOM_CERT_${yy}`,
+        `TTPL/CERT/${yy}/`,
+        4
+      );
+    }
+  }
+
+  const customProps: CustomLetterheadPdfProps = {
+    company: {
+      companyNameHeader: settings.companyNameHeader,
+      companyNameBody: settings.companyNameBody,
+      cin: settings.cin,
+      registeredOfficeAddress: settings.registeredOfficeAddress,
+      communicationAddress: settings.communicationAddress,
+      website: settings.website,
+      email: settings.email,
+      phone: settings.phone,
+    },
+    logoDataUri: assets.logoDataUri,
+    logoSvgXml: assets.logoSvgXml,
+    signatories: assets.signatories,
+    issueDateFormatted,
+    refNo: trackedLetterNo || input.refNo || "",
+    recipientBlock: input.recipientBlock || "",
+    title: input.title || "",
+    subject: input.subject || "",
+    salutation: input.salutation || "",
+    bodyContent,
+    closingLine: input.closingLine || "Yours sincerely,",
+    isDraft,
+    includeQr,
+    verifyUrl,
+    qrDataUri,
+  };
+
+  const rawPdf = buildCustomLetterheadPdf(customProps);
+  const { pdfBuffer, sha256Hash, digitallySigned, signerSubject } =
+    await finalizeProtectedLetterPdf(rawPdf, {
+      applyEncryptionLock: !isDraft,
+      applyDigitalSignature: !isDraft,
+    });
+
+  if (!isDraft && includeQr && verificationId && trackedLetterNo) {
+    await ensurePeopleIndexes();
+    const db = await getMongoDb();
+    const col = db.collection(PEOPLE_COLLECTIONS.ISSUED_LETTERS);
+    const pdfStorageKey = await saveEncryptedIssuedPdf({
+      buffer: pdfBuffer,
+      letterNo: trackedLetterNo,
+      sha256Hash,
+      actorId: actor.userId,
+    });
+    const recipientName =
+      (input.recipientBlock || "")
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .find(Boolean) ||
+      input.title?.trim() ||
+      "Custom Certificate Recipient";
+    const signedByText = assets.signatories
+      .map((s) => `${s.name}, ${s.designation}`)
+      .join(" & ");
+
+    await col.insertOne({
+      documentType: "INTERNSHIP_CERTIFICATE",
+      customDocument: true,
+      letterNo: trackedLetterNo,
+      verificationId,
+      sha256Hash,
+      pdfStorageKey,
+      signatoryChoice,
+      digitallySigned,
+      signerSubject,
+      status: "APPROVED_NOT_SENT",
+      issuedAt: validDate,
+      issuedBy: actor.userId,
+      snapshot: {
+        documentType: "CUSTOM_CERTIFICATION",
+        companyNameHeader: settings.companyNameHeader,
+        companyNameBody: settings.companyNameBody,
+        cin: settings.cin,
+        registeredOfficeAddress: settings.registeredOfficeAddress,
+        studentDisplayName: recipientName,
+        institutionOrDesignation: input.subject?.trim() || input.title?.trim() || "Certification",
+        role: input.title?.trim() || "Custom Certification",
+        periodText: issueDateFormatted,
+        issueDateFormatted,
+        signedByText: signedByText || settings.companyNameBody,
+      },
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+  }
+
+  if (!isDraft) {
+    await logPeopleAudit({
+      userId: actor.userId,
+      action: "CUSTOM_LETTERHEAD_PDF_DOWNLOADED",
+      entityId: verificationId || "CUSTOM",
+      newData: {
+        refNo: trackedLetterNo,
+        title: input.title || null,
+        signatoryChoice,
+        includeQr,
+        sha256Hash,
+      },
+    });
+  }
+
+  const dateTag = validDate.toISOString().slice(0, 10);
+  const safeRef = (trackedLetterNo || input.title || "Letterhead")
+    .replace(/[^A-Za-z0-9._-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 48);
+
+  return {
+    pdfBuffer,
+    filename: `TamizhTech_${safeRef || "Letterhead"}_${dateTag}.pdf`,
+    sha256Hash,
+    letterNo: trackedLetterNo,
+    verificationId,
+  };
 }
 
 export function validateLetterReadiness(

@@ -10,7 +10,9 @@ import { LoadingSkeleton } from "@/components/shared/LoadingSkeleton";
 import { toast } from "sonner";
 import {
   CheckCircle2,
+  Download,
   Eye,
+  FileText,
   Loader2,
   Lock,
   Plus,
@@ -28,6 +30,7 @@ const DOC_TYPES: Array<{ key: LetterDocumentType; label: string }> = [
 ];
 
 export default function LetterheadSettingsPage() {
+  const [activeTab, setActiveTab] = useState<"settings" | "custom">("settings");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingAsset, setUploadingAsset] = useState<string | null>(null);
@@ -36,6 +39,23 @@ export default function LetterheadSettingsPage() {
   const [activeDocType, setActiveDocType] =
     useState<LetterDocumentType>("INTERNSHIP_OFFER");
   const [previewSignatory, setPreviewSignatory] = useState<string>("A");
+
+  const [customForm, setCustomForm] = useState({
+    issueDate: new Date().toISOString().slice(0, 10),
+    refNo: "",
+    signatoryChoice: "A",
+    recipientBlock: "",
+    title: "TO WHOMSOEVER IT MAY CONCERN",
+    subject: "",
+    salutation: "Dear Sir/Madam,",
+    bodyContent:
+      "This is to certify/inform that ...\n\nPlease feel free to contact our office for any further clarification.",
+    closingLine: "Yours sincerely,",
+    includeQr: false,
+  });
+  const [customPreviewUrl, setCustomPreviewUrl] = useState<string | null>(null);
+  const [loadingCustomPreview, setLoadingCustomPreview] = useState(false);
+  const [downloadingCustomPdf, setDownloadingCustomPdf] = useState(false);
 
   const [form, setForm] = useState<any>({
     companyNameHeader: "TAMIZH TECH PRIVATE LIMITED",
@@ -171,6 +191,82 @@ export default function LetterheadSettingsPage() {
     }
   }
 
+  const refreshCustomPreview = useCallback(async (draft: typeof customForm) => {
+    if (!draft.bodyContent.trim()) {
+      toast.error("Please enter the center body content first.");
+      return;
+    }
+    setLoadingCustomPreview(true);
+    try {
+      const res = await fetch(
+        "/api/v2/people/internships/letter-settings/custom-pdf",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...draft, mode: "preview" }),
+        }
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Preview failed");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      setCustomPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to generate custom preview");
+    } finally {
+      setLoadingCustomPreview(false);
+    }
+  }, []);
+
+  const handleDownloadCustomPdf = async () => {
+    if (!customForm.bodyContent.trim()) {
+      toast.error("Center body content is required.");
+      return;
+    }
+    setDownloadingCustomPdf(true);
+    try {
+      const res = await fetch(
+        "/api/v2/people/internships/letter-settings/custom-pdf",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...customForm, mode: "download" }),
+        }
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "PDF generation failed");
+      }
+      const disposition = res.headers.get("Content-Disposition") || "";
+      const nameMatch = /filename="?([^";\n]+)"?/i.exec(disposition);
+      const filename = nameMatch?.[1] || `TamizhTech_Letterhead_${customForm.issueDate}.pdf`;
+      const letterNo = res.headers.get("X-Letter-No");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      toast.success(
+        letterNo
+          ? `Downloaded ${filename} (Verification Ref: ${letterNo})`
+          : `Downloaded ${filename}`
+      );
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to download PDF");
+    } finally {
+      setDownloadingCustomPdf(false);
+    }
+  };
+
   const tpl = form.templates?.[activeDocType] || {};
   const emailTpl = form.emailTemplates?.[activeDocType] || {};
 
@@ -180,18 +276,265 @@ export default function LetterheadSettingsPage() {
     <div className="space-y-6 pb-12">
       <PageHeader
         title="Letterhead, Signatory & Email Settings"
-        description="Configure legal entity identity, two signatories with encrypted signature storage, email dispatch defaults, and editable templates"
-        actionLabel={loadingPreview ? "Rendering..." : "Refresh A4 Preview"}
+        description="Configure legal entity identity, two signatories with encrypted signature storage, email defaults, or build a custom letterhead PDF"
+        actionLabel={
+          activeTab === "custom"
+            ? downloadingCustomPdf
+              ? "Generating..."
+              : "Download Custom PDF"
+            : loadingPreview
+            ? "Rendering..."
+            : "Refresh A4 Preview"
+        }
         actionIcon={
-          loadingPreview ? (
+          activeTab === "custom" ? (
+            downloadingCustomPdf ? (
+              <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+            ) : (
+              <Download className="w-4 h-4 mr-1.5" />
+            )
+          ) : loadingPreview ? (
             <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
           ) : (
             <Eye className="w-4 h-4 mr-1.5" />
           )
         }
-        onAction={() => refreshPreview(form, activeDocType, previewSignatory)}
+        onAction={() =>
+          activeTab === "custom"
+            ? handleDownloadCustomPdf()
+            : refreshPreview(form, activeDocType, previewSignatory)
+        }
       />
 
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant={activeTab === "settings" ? "default" : "outline"}
+          className={activeTab === "settings" ? "bg-[#1F2A44] text-white" : ""}
+          onClick={() => setActiveTab("settings")}
+        >
+          Letterhead, Signatories &amp; Email Settings
+        </Button>
+        <Button
+          type="button"
+          variant={activeTab === "custom" ? "default" : "outline"}
+          className={activeTab === "custom" ? "bg-[#E87722] hover:bg-[#d66917] text-white" : ""}
+          onClick={() => {
+            setActiveTab("custom");
+            if (!customPreviewUrl) {
+              refreshCustomPreview(customForm);
+            }
+          }}
+        >
+          <FileText className="w-4 h-4 mr-1.5" />
+          Custom Letterhead PDF (Manual Content)
+        </Button>
+      </div>
+
+      {activeTab === "custom" ? (
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          <div className="xl:col-span-6 space-y-4">
+            <div className="bg-white border rounded-xl p-5 space-y-4">
+              <div>
+                <h2 className="font-semibold text-base text-[#1F2A44]">
+                  Custom Letterhead PDF Builder
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Corporate header, registered office footer, and authorized signature blocks remain locked to your official letterhead; enter only the center content below.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <Label className="text-xs">Date *</Label>
+                  <Input
+                    type="date"
+                    value={customForm.issueDate}
+                    onChange={(e) =>
+                      setCustomForm({ ...customForm, issueDate: e.target.value })
+                    }
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Ref No (Optional)</Label>
+                  <Input
+                    placeholder="e.g. TTPL/GEN/2026/01"
+                    value={customForm.refNo}
+                    onChange={(e) =>
+                      setCustomForm({ ...customForm, refNo: e.target.value })
+                    }
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Authorized Signatory</Label>
+                  <select
+                    value={customForm.signatoryChoice}
+                    onChange={(e) =>
+                      setCustomForm({ ...customForm, signatoryChoice: e.target.value })
+                    }
+                    className="w-full h-10 border rounded-md px-3 text-sm bg-white"
+                  >
+                    <option value="A">Signatory A ({form.signatories?.[0]?.name || "Tamizharasan K"})</option>
+                    <option value="B">Signatory B ({form.signatories?.[1]?.name || "Sathish Kumar P"})</option>
+                    <option value="BOTH">Both Signatories</option>
+                    <option value="NONE">No Signature Block</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-xs">Title / Heading (Optional)</Label>
+                  <Input
+                    placeholder="e.g. AUTHORIZATION LETTER"
+                    value={customForm.title}
+                    onChange={(e) =>
+                      setCustomForm({ ...customForm, title: e.target.value })
+                    }
+                  />
+                </div>
+                <div>
+                  <Label className="text-xs">Salutation (Optional)</Label>
+                  <Input
+                    placeholder="e.g. Dear Sir/Madam,"
+                    value={customForm.salutation}
+                    onChange={(e) =>
+                      setCustomForm({ ...customForm, salutation: e.target.value })
+                    }
+                  />
+                </div>
+              </div>
+
+              <div>
+                <Label className="text-xs">Recipient / &quot;To:&quot; Block (Optional)</Label>
+                <textarea
+                  rows={3}
+                  className="w-full border rounded-md p-2.5 text-sm"
+                  placeholder={"The Branch Manager,\nState Bank of India,\nCoimbatore"}
+                  value={customForm.recipientBlock}
+                  onChange={(e) =>
+                    setCustomForm({ ...customForm, recipientBlock: e.target.value })
+                  }
+                />
+              </div>
+
+              <div>
+                <Label className="text-xs">Subject Line (Optional)</Label>
+                <Input
+                  placeholder="e.g. Subject: Authorization for ..."
+                  value={customForm.subject}
+                  onChange={(e) =>
+                    setCustomForm({ ...customForm, subject: e.target.value })
+                  }
+                />
+              </div>
+
+              <div>
+                <Label className="text-xs">
+                  Center Body Content *{" "}
+                  <span className="text-slate-400 font-normal">
+                    (blank line for new paragraph, **text** for bold)
+                  </span>
+                </Label>
+                <textarea
+                  rows={10}
+                  className="w-full border rounded-md p-3 text-sm font-sans leading-relaxed"
+                  placeholder="Enter your letter content here..."
+                  value={customForm.bodyContent}
+                  onChange={(e) =>
+                    setCustomForm({ ...customForm, bodyContent: e.target.value })
+                  }
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                <div>
+                  <Label className="text-xs">Closing Line</Label>
+                  <Input
+                    value={customForm.closingLine}
+                    onChange={(e) =>
+                      setCustomForm({ ...customForm, closingLine: e.target.value })
+                    }
+                  />
+                </div>
+                <label className="flex items-start gap-2 text-xs text-slate-700 pt-4 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={customForm.includeQr}
+                    onChange={(e) =>
+                      setCustomForm({ ...customForm, includeQr: e.target.checked })
+                    }
+                    className="mt-0.5"
+                  />
+                  <span>
+                    Include Verification QR Code{" "}
+                    <span className="text-slate-400">(for Certifications only)</span>
+                  </span>
+                </label>
+              </div>
+
+              <div className="flex flex-wrap gap-3 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={loadingCustomPreview}
+                  onClick={() => refreshCustomPreview(customForm)}
+                >
+                  {loadingCustomPreview ? (
+                    <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                  ) : (
+                    <Eye className="w-4 h-4 mr-1.5" />
+                  )}
+                  Update Preview
+                </Button>
+                <Button
+                  type="button"
+                  disabled={downloadingCustomPdf}
+                  className="bg-[#E87722] hover:bg-[#d66917] text-white"
+                  onClick={handleDownloadCustomPdf}
+                >
+                  {downloadingCustomPdf ? (
+                    <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4 mr-1.5" />
+                  )}
+                  Download Signed PDF
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          <div className="xl:col-span-6">
+            <div className="bg-white border rounded-xl p-4 sticky top-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-semibold text-sm text-[#1F2A44]">
+                    Custom Letterhead Live A4 Preview
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Draft preview masks signature images; Download Signed PDF embeds real signatures &amp; AES-256 protection
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={loadingCustomPreview}
+                  onClick={() => refreshCustomPreview(customForm)}
+                >
+                  Refresh
+                </Button>
+              </div>
+              {customPreviewUrl && (
+                <iframe
+                  src={customPreviewUrl}
+                  title="Custom Letterhead A4 Preview"
+                  className="w-full h-[780px] rounded-lg border bg-slate-100"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <form onSubmit={handleSave} className="xl:col-span-6 space-y-5 text-xs">
           {/* 1. Legal Entity */}
@@ -794,6 +1137,7 @@ export default function LetterheadSettingsPage() {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

@@ -5,6 +5,8 @@ import { getNormalizedQuotationData } from "@/lib/businessDocumentData";
 import { allocateQuotationNoTx } from "@/lib/sequence";
 import { getSystemSetting } from "@/lib/settings";
 import { requireAuth } from "@/lib/rbac";
+import { getCompanySettings, isGstApplicableForDate } from "@/lib/company";
+import { captureIssuerIdentityOnIssue } from "@/lib/issuerSnapshotService";
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -126,7 +128,12 @@ async function handleUpdateQuotation(req: NextRequest, params: { id: string }) {
         );
       }
 
-      const defaultGstRate = (await getSystemSetting("DEFAULT_GST_RATE")) || 18;
+      const companySettings = await getCompanySettings();
+      const gstApplicable =
+        currentQuotation.status === "DRAFT"
+          ? isGstApplicableForDate(companySettings, currentQuotation.createdAt)
+          : (currentQuotation.taxAmount || 0) > 0;
+      const defaultGstRate = gstApplicable ? (await getSystemSetting("DEFAULT_GST_RATE")) || 18 : 0;
       processedItems = [];
 
       for (const item of items) {
@@ -159,7 +166,11 @@ async function handleUpdateQuotation(req: NextRequest, params: { id: string }) {
         const unitPricePaise = toPaise(cleanUnitPrice);
         const intQty = Math.max(1, Math.round(parseFloat(item.qty) || 1));
         const discountPercent = Math.max(0, Math.min(100, parseFloat(item.discountPercent) || 0));
-        const lineTaxRate = typeof item.taxRate === "number" ? item.taxRate : defaultGstRate;
+        const lineTaxRate = gstApplicable
+          ? typeof item.taxRate === "number"
+            ? item.taxRate
+            : defaultGstRate
+          : 0;
 
         const grossAmountPaise = Math.round(intQty * unitPricePaise);
         const discountAmountPaise = Math.round(grossAmountPaise * (discountPercent / 100));
@@ -223,6 +234,19 @@ async function handleUpdateQuotation(req: NextRequest, params: { id: string }) {
         },
       });
     });
+
+    if (
+      currentQuotation.status === "DRAFT" &&
+      updated.status !== "DRAFT" &&
+      updated.status !== "CANCELLED"
+    ) {
+      await captureIssuerIdentityOnIssue({
+        docType: "QUOTATION",
+        documentId: updated.id,
+        documentNo: updated.quotationNo,
+        documentDate: updated.createdAt,
+      });
+    }
 
     const formatted = {
       ...updated,

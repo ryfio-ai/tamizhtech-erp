@@ -11,7 +11,6 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { toast } from "sonner";
 import Link from "next/link";
-import { DEFAULT_COMPANY_SETTINGS } from "@/lib/companyProfile";
 import { formatIssueDateTime } from "@/lib/utils";
 import { BusinessDocumentView } from "@/components/shared/BusinessDocumentView";
 import type { BusinessDocumentModel } from "@/types/businessDocument";
@@ -148,7 +147,6 @@ export default function InvoiceDetailPage({ params }: { params: { id: string } }
   const paidAmount = invoice.paidAmount || 0;
   const balance = invoice.status === "CANCELLED" ? 0 : (invoice.balance ?? grandTotal - paidAmount);
   const items = invoice.items || [];
-  const company = DEFAULT_COMPANY_SETTINGS;
 
   const issueDateTimeStr = formatIssueDateTime(
     invoice.issuedAt || invoice.date || invoice.createdAt

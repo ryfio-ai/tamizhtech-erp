@@ -4,7 +4,7 @@ import React from "react";
 import { getDeliveryChallanById } from "@/lib/challanService";
 import { DeliveryChallanPDFTemplate } from "@/components/challans/DeliveryChallanPDFTemplate";
 import { getServerLogoDataUri, getServerSignatureDataUri } from "@/lib/serverLogo";
-import { DEFAULT_COMPANY_SETTINGS } from "@/lib/companyProfile";
+import { resolveDocumentIssuer } from "@/lib/issuerSnapshotService";
 import { requireAuth } from "@/lib/rbac";
 
 export const revalidate = 0;
@@ -22,13 +22,21 @@ export async function GET(
       return NextResponse.json({ error: "Delivery Challan not found" }, { status: 404 });
     }
 
-    const logoSrc = getServerLogoDataUri();
-    const signatureSrc = getServerSignatureDataUri();
+    const [logoSrc, signatureSrc, resolvedIssuer] = await Promise.all([
+      Promise.resolve(getServerLogoDataUri()),
+      Promise.resolve(getServerSignatureDataUri()),
+      resolveDocumentIssuer({
+        docType: "CHALLAN",
+        documentId: params.id,
+        documentDate: challan.issuedAt || challan.date || challan.createdAt,
+        isDraft: challan.status === "DRAFT",
+      }),
+    ]);
 
     const element = React.createElement(DeliveryChallanPDFTemplate, {
       challan,
       client: challan.client,
-      company: DEFAULT_COMPANY_SETTINGS,
+      company: resolvedIssuer.company,
       logoSrc,
       signatureSrc,
     });

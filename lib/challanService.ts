@@ -4,6 +4,7 @@ import prisma from "@/lib/prisma";
 import { allocateChallanNo, generateDraftChallanNo } from "@/lib/sequence";
 import { getProductRollingWACPaise } from "@/lib/costService";
 import { toMinorQuantity } from "@/lib/money";
+import { captureIssuerIdentityOnIssue } from "@/lib/issuerSnapshotService";
 
 export type ChallanStatus = "DRAFT" | "ISSUED" | "CANCELLED";
 
@@ -213,9 +214,17 @@ export async function createDeliveryChallan(
   const insertRes = await db.collection(CHALLAN_COLLECTION).insertOne(newDoc);
   const challanId = insertRes.insertedId.toString();
 
-  // 5. If issued immediately with stock deduction, process stock movement
-  if (status === "ISSUED" && deductStock) {
-    await processChallanDispatchStock(challanId, challanNumber, newDoc.items, userId);
+  // 5. If issued immediately, capture issuer identity snapshot and deduct stock if configured
+  if (status === "ISSUED") {
+    if (deductStock) {
+      await processChallanDispatchStock(challanId, challanNumber, newDoc.items, userId);
+    }
+    await captureIssuerIdentityOnIssue({
+      docType: "CHALLAN",
+      documentId: challanId,
+      documentNo: challanNumber,
+      documentDate: docDate,
+    });
   }
 
   // 6. Audit Logging
@@ -318,6 +327,13 @@ export async function issueDeliveryChallan(
       },
     }
   );
+
+  await captureIssuerIdentityOnIssue({
+    docType: "CHALLAN",
+    documentId: challanId,
+    documentNo: officialNo,
+    documentDate: challan.date || now,
+  });
 
   // 4. Audit Log
   if (userId) {

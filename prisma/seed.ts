@@ -84,8 +84,7 @@ async function seedProduction() {
 
   // 3. Central System Settings Defaults
   const systemDefaults = [
-    { key: 'COMPANY_NAME', value: 'TAMIZH TECH PRIVATE LIMITED', category: 'GENERAL', description: 'Official company legal name' },
-    { key: 'COMPANY_CIN', value: 'U28299TZ2026PTC041878', category: 'GENERAL', description: 'Corporate Identification Number (CIN)' },
+    { key: 'COMPANY_NAME', value: 'Tamizh Tech Robotics Company', category: 'GENERAL', description: 'Official company legal name' },
     { key: 'COMPANY_CITY', value: 'Coimbatore', category: 'GENERAL', description: 'Headquarters city' },
     { key: 'COMPANY_STATE', value: 'Tamil Nadu', category: 'GENERAL', description: 'Headquarters state' },
     { key: 'COMPANY_COUNTRY', value: 'India', category: 'GENERAL', description: 'Country' },

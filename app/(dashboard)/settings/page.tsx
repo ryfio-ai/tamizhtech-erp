@@ -23,6 +23,9 @@ export default function SettingsPage() {
     COMPANY_NAME: "",
     COMPANY_LEGAL_NAME: "",
     COMPANY_CIN: "",
+    COMPANY_ENTITY_EFFECTIVE_FROM: "",
+    COMPANY_GST_REGISTERED: false,
+    COMPANY_GST_REGISTERED_FROM: "",
     COMPANY_TAGLINE: "",
     COMPANY_ADDRESS: "",
     COMPANY_PHONE: "",
@@ -154,9 +157,22 @@ export default function SettingsPage() {
                 type="text"
                 value={form.COMPANY_CIN}
                 onChange={(e) => handleChange("COMPANY_CIN", e.target.value)}
-                placeholder="U28299TZ2026PTC041878"
+                placeholder="e.g. U28299TZ2026PTC041878"
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-gray-700 mb-1">New Entity Effective From</label>
+              <input
+                type="date"
+                value={form.COMPANY_ENTITY_EFFECTIVE_FROM || ""}
+                onChange={(e) => handleChange("COMPANY_ENTITY_EFFECTIVE_FROM", e.target.value)}
                 className="w-full px-3 py-2 border border-gray-200 rounded-lg"
               />
+              <p className="text-[11px] text-gray-500 mt-1">
+                Documents dated before this date keep the legacy pre-incorporation entity name (no CIN).
+              </p>
             </div>
 
             <div>
@@ -215,7 +231,9 @@ export default function SettingsPage() {
                 type="text"
                 value={form.COMPANY_GSTIN}
                 onChange={(e) => handleChange("COMPANY_GSTIN", e.target.value)}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg font-mono"
+                disabled={!form.COMPANY_GST_REGISTERED}
+                placeholder={form.COMPANY_GST_REGISTERED ? "Enter 15-character GSTIN" : "Not GST registered"}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg font-mono disabled:bg-gray-50 disabled:text-gray-400"
               />
             </div>
 
@@ -239,6 +257,40 @@ export default function SettingsPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="md:col-span-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
+              <div>
+                <span className="font-semibold text-gray-800 block">GST Registered</span>
+                <span className="text-[11px] text-gray-500">
+                  When OFF, bills &quot;TAX INVOICE&quot; switch to &quot;INVOICE&quot;, no GST is charged, and GSTR-1 is hidden.
+                </span>
+              </div>
+              <label className="inline-flex items-center gap-2 cursor-pointer select-none font-semibold">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.COMPANY_GST_REGISTERED)}
+                  onChange={(e) => handleChange("COMPANY_GST_REGISTERED", e.target.checked)}
+                  className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+                />
+                <span>{form.COMPANY_GST_REGISTERED ? "ON (Registered)" : "OFF (Non-GST)"}</span>
+              </label>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-gray-700 mb-1">
+                GST Registered From
+              </label>
+              <input
+                type="date"
+                value={form.COMPANY_GST_REGISTERED_FROM || ""}
+                disabled={!form.COMPANY_GST_REGISTERED}
+                onChange={(e) => handleChange("COMPANY_GST_REGISTERED_FROM", e.target.value)}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg disabled:bg-gray-50 disabled:text-gray-400"
+              />
+              <p className="text-[11px] text-gray-500 mt-1">
+                Documents dated before this date are treated as non-GST even when GST Registered is ON.
+              </p>
+            </div>
+
             <div>
               <label className="block font-semibold text-gray-700 mb-1">
                 Default GST Rate (%)

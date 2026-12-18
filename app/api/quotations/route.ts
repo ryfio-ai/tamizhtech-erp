@@ -4,6 +4,8 @@ import { allocateQuotationNoTx, generateDraftQuotationNo } from "@/lib/sequence"
 import { getSystemSetting } from "@/lib/settings";
 import { roundMoney, safeAdd, toPaise, fromPaise } from "@/lib/money";
 import { requireAuth } from "@/lib/rbac";
+import { getCompanySettings, isGstApplicableForDate } from "@/lib/company";
+import { captureIssuerIdentityOnIssue } from "@/lib/issuerSnapshotService";
 
 export async function GET(req: NextRequest) {
   try {
@@ -112,8 +114,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Client not found" }, { status: 404 });
     }
 
-    // Snapshot dynamic GST rate from SystemSetting (no hardcoded 18%)
-    const defaultGstRate = await getSystemSetting("DEFAULT_GST_RATE");
+    // Snapshot dynamic GST settings for document date (non-GST mode forces 0%)
+    const companySettings = await getCompanySettings();
+    const gstApplicable = isGstApplicableForDate(companySettings, new Date());
+    const defaultGstRate = gstApplicable ? await getSystemSetting("DEFAULT_GST_RATE") : 0;
     const defaultValidityDays = await getSystemSetting("QUOTATION_VALIDITY_DAYS");
     const defaultTerms = await getSystemSetting("DEFAULT_QUOTATION_TERMS");
 
@@ -154,8 +158,12 @@ export async function POST(req: NextRequest) {
       const unitPricePaise = toPaise(cleanUnitPrice);
       const intQty = Math.max(1, Math.round(parseFloat(item.qty) || 1));
       const discountPercent = Math.max(0, Math.min(100, parseFloat(item.discountPercent) || 0));
-      // Dynamic tax snapshot: use item tax rate or fall back to system setting
-      const lineTaxRate = typeof item.taxRate === "number" ? item.taxRate : defaultGstRate;
+      // Dynamic tax snapshot: use item tax rate when GST-registered, 0 when non-GST
+      const lineTaxRate = gstApplicable
+        ? typeof item.taxRate === "number"
+          ? item.taxRate
+          : defaultGstRate
+        : 0;
 
       const grossAmountPaise = Math.round(intQty * unitPricePaise);
       const discountAmountPaise = Math.round(grossAmountPaise * (discountPercent / 100));
@@ -224,6 +232,16 @@ export async function POST(req: NextRequest) {
         },
       });
     });
+
+    if (initialStatus === "SENT") {
+      await captureIssuerIdentityOnIssue({
+        docType: "QUOTATION",
+        documentId: quotation.id,
+        documentNo: quotation.quotationNo,
+        documentDate: quotation.createdAt,
+        explicitGstRate: defaultGstRate,
+      });
+    }
 
     const formattedQuotation = {
       ...quotation,

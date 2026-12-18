@@ -305,7 +305,7 @@ export function CertificateDetailView({
               TT
             </div>
             <h2 className="text-lg sm:text-xl font-bold tracking-widest text-slate-900 uppercase">
-              TAMIZH TECH PRIVATE LIMITED
+              TAMIZH TECH ROBOTICS COMPANY
             </h2>
             <p className="text-xs font-semibold text-amber-600 tracking-wider uppercase">
               Center for Robotics & STEM Innovation
@@ -377,7 +377,7 @@ export function CertificateDetailView({
                 Authorized Signatory
               </p>
               <p className="text-[10px] text-slate-500">
-                TAMIZH TECH PRIVATE LIMITED
+                Tamizh Tech Robotics Company
               </p>
             </div>
           </div>

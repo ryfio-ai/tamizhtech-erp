@@ -1,5 +1,5 @@
 import prisma from "@/lib/prisma";
-import { getCompanySettings, CompanySettings } from "@/lib/company";
+import { resolveDocumentIssuer } from "@/lib/issuerSnapshotService";
 import { getCanonicalInvoiceFinancials } from "@/lib/invoiceService";
 import { fromPaise, roundMoney } from "@/lib/money";
 import { numberToWords } from "@/lib/numToWords";
@@ -168,23 +168,35 @@ function parseTerms(termsStr?: string | null): string[] {
  * Normalizes an Invoice record and its database relations into a unified BusinessDocumentModel.
  */
 export async function getNormalizedInvoiceData(invoiceId: string): Promise<BusinessDocumentModel | null> {
-  const [invoice, financials, company] = await Promise.all([
-    prisma.invoice.findUnique({
-      where: { id: invoiceId },
-      include: {
-        client: true,
-        items: {
-          include: {
-            product: true,
-          },
+  const invoice = await prisma.invoice.findUnique({
+    where: { id: invoiceId },
+    include: {
+      client: true,
+      items: {
+        include: {
+          product: true,
         },
       },
-    }),
-    getCanonicalInvoiceFinancials(invoiceId),
-    getCompanySettings(),
-  ]);
+    },
+  });
 
   if (!invoice) return null;
+
+  const isDraft = invoice.status === "DRAFT";
+  const [financials, resolvedIssuer] = await Promise.all([
+    getCanonicalInvoiceFinancials(invoiceId),
+    resolveDocumentIssuer({
+      docType: "INVOICE",
+      documentId: invoiceId,
+      documentDate: invoice.issuedAt || invoice.date || invoice.createdAt,
+      isDraft,
+      fallbackGstRegistered: (invoice.gstAmount || 0) > 0 || (invoice.gstPercent || 0) > 0,
+      fallbackGstRate: invoice.gstPercent ?? 0,
+      invoiceStatus: invoice.status,
+      invoiceBalancePaise: invoice.balance,
+    }),
+  ]);
+  const company = resolvedIssuer.company;
 
   const logoSrc = getServerLogoDataUri();
   const signatureSrc = getServerSignatureDataUri();
@@ -221,26 +233,31 @@ export async function getNormalizedInvoiceData(invoiceId: string): Promise<Busin
   });
 
   // Calculate financials from authoritative integer paise
-  const subtotal = financials?.subtotal ? financials.subtotal : fromPaise(invoice.subtotal);
-  const discountAmount = financials?.discountAmount ? financials.discountAmount : fromPaise(invoice.discountAmount);
+  const subtotal = financials?.subtotal ?? fromPaise(invoice.subtotal);
+  const discountAmount = financials?.discountAmount ?? fromPaise(invoice.discountAmount);
   const taxableAmount = Math.max(0, subtotal - discountAmount);
-  const totalTaxAmount = financials?.totalGst ? financials.totalGst : fromPaise(invoice.gstAmount);
+  const totalTaxAmount = financials?.totalGst ?? fromPaise(invoice.gstAmount);
   const shippingCharge =
     financials?.shippingAmount !== undefined
       ? financials.shippingAmount
       : (invoice as any).shippingCharge
       ? fromPaise((invoice as any).shippingCharge)
       : (invoice as any).shippingAmount || 0;
-  const grandTotal = financials?.totalAmount ? financials.totalAmount : fromPaise(invoice.total);
-  const paidAmount = financials?.netPaidAmount ? financials.netPaidAmount : fromPaise(invoice.paidAmount);
-  const balanceAmount = financials?.outstandingBalance ? financials.outstandingBalance : fromPaise(invoice.balance);
+  const grandTotal = financials?.totalAmount ?? fromPaise(invoice.total);
+  const paidAmount = financials?.netPaidAmount ?? fromPaise(invoice.paidAmount);
+  const balanceAmount =
+    invoice.status === "CANCELLED"
+      ? 0
+      : (financials?.outstandingBalance ?? fromPaise(invoice.balance));
   const totalInWords = numberToWords(grandTotal);
 
-  // Generate dynamic UPI QR strictly from real outstanding balance and settings
+  // Dynamic UPI QR reflects current Settings while unpaid, or frozen snapshot once paid/cancelled
   const dynamicUpi = await generateInvoiceDynamicUpi({
     invoiceNo: invoice.invoiceNo,
     status: invoice.status,
     balanceAmount,
+    configuredVpa: resolvedIssuer.payment.upiId || undefined,
+    configuredPayeeName: company.companyName || undefined,
   });
 
   let cgstRate = 0;
@@ -282,13 +299,18 @@ export async function getNormalizedInvoiceData(invoiceId: string): Promise<Busin
 
   return {
     docType: "INVOICE",
-    title: "TAX INVOICE",
+    title: resolvedIssuer.identity.documentTitle || "TAX INVOICE",
     documentNumber: invoice.invoiceNo,
     documentNumberLabel: "Bill No",
     documentDate,
     documentDateLabel: "Date",
     placeOfSupply: placeOfSupply.label,
     company,
+    gstRegistered: resolvedIssuer.identity.gstRegistered,
+    paymentInfo: {
+      ...resolvedIssuer.payment,
+      isPaymentFrozen: resolvedIssuer.isPaymentFrozen,
+    },
     billTo,
     shipTo: billTo, // Default ship to match bill to
     items,
@@ -324,22 +346,31 @@ export async function getNormalizedInvoiceData(invoiceId: string): Promise<Busin
  * Normalizes a Quotation record and its database relations into a unified BusinessDocumentModel.
  */
 export async function getNormalizedQuotationData(quotationId: string): Promise<BusinessDocumentModel | null> {
-  const [quotation, company] = await Promise.all([
-    prisma.quotation.findUnique({
-      where: { id: quotationId },
-      include: {
-        client: true,
-        items: {
-          include: {
-            product: true,
-          },
+  const quotation = await prisma.quotation.findUnique({
+    where: { id: quotationId },
+    include: {
+      client: true,
+      items: {
+        include: {
+          product: true,
         },
       },
-    }),
-    getCompanySettings(),
-  ]);
+    },
+  });
 
   if (!quotation) return null;
+
+  const isDraft = quotation.status === "DRAFT";
+  const resolvedIssuer = await resolveDocumentIssuer({
+    docType: "QUOTATION",
+    documentId: quotationId,
+    documentDate: quotation.createdAt,
+    isDraft,
+    fallbackGstRegistered: (quotation.taxAmount || 0) > 0,
+    fallbackGstRate:
+      quotation.subtotal > 0 ? roundMoney((quotation.taxAmount / quotation.subtotal) * 100) : 18,
+  });
+  const company = resolvedIssuer.company;
 
   const logoSrc = getServerLogoDataUri();
   const signatureSrc = getServerSignatureDataUri();
@@ -436,6 +467,11 @@ export async function getNormalizedQuotationData(quotationId: string): Promise<B
     validUntil,
     placeOfSupply: placeOfSupply.label,
     company,
+    gstRegistered: resolvedIssuer.identity.gstRegistered,
+    paymentInfo: {
+      ...resolvedIssuer.payment,
+      isPaymentFrozen: false,
+    },
     billTo,
     shipTo: billTo,
     items,

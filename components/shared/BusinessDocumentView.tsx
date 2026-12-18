@@ -38,6 +38,7 @@ export function BusinessDocumentView({
   } = data;
 
   const isInvoice = data.docType === "INVOICE";
+  const isNonGst = data.gstRegistered === false || company.gstRegistered === false;
 
   const handlePrint = () => {
     window.print();
@@ -138,11 +139,15 @@ export function BusinessDocumentView({
                   CIN: {company.cin}
                 </p>
               )}
-              {company.gstin && (
+              {isNonGst ? (
+                <p className="text-[10px] font-semibold text-slate-600">
+                  Supplier not registered under GST
+                </p>
+              ) : company.gstin ? (
                 <p className="text-[10px] font-semibold text-[#1B2A4A]">
                   GSTIN: {company.gstin}
                 </p>
-              )}
+              ) : null}
             </div>
           </div>
 
@@ -256,12 +261,16 @@ export function BusinessDocumentView({
             <thead>
               <tr className="bg-slate-100 border-b border-slate-300 text-[10px] font-bold text-[#1B2A4A] uppercase">
                 <th className="py-1.5 px-2 text-center w-[4%]">#</th>
-                <th className="py-1.5 px-2 w-[39%]">Item & Description</th>
+                <th className={`py-1.5 px-2 ${isNonGst ? "w-[54%]" : "w-[39%]"}`}>Item & Description</th>
                 <th className="py-1.5 px-2 text-center w-[11%]">HSN/SAC</th>
                 <th className="py-1.5 px-2 text-center w-[8%]">Qty</th>
                 <th className="py-1.5 px-2 text-right w-[11%]">Rate</th>
-                <th className="py-1.5 px-2 text-right w-[7%]">Tax %</th>
-                <th className="py-1.5 px-2 text-right w-[8%]">Tax Amt</th>
+                {!isNonGst && (
+                  <>
+                    <th className="py-1.5 px-2 text-right w-[7%]">Tax %</th>
+                    <th className="py-1.5 px-2 text-right w-[8%]">Tax Amt</th>
+                  </>
+                )}
                 <th className="py-1.5 px-2 text-right w-[12%]">Amount</th>
               </tr>
             </thead>
@@ -291,12 +300,16 @@ export function BusinessDocumentView({
                   <td className="py-2 px-2 text-right text-slate-700">
                     ₹{item.rate.toFixed(2)}
                   </td>
-                  <td className="py-2 px-2 text-right text-slate-600">
-                    {item.taxPercent}%
-                  </td>
-                  <td className="py-2 px-2 text-right text-slate-700">
-                    ₹{item.taxAmount.toFixed(2)}
-                  </td>
+                  {!isNonGst && (
+                    <>
+                      <td className="py-2 px-2 text-right text-slate-600">
+                        {item.taxPercent}%
+                      </td>
+                      <td className="py-2 px-2 text-right text-slate-700">
+                        ₹{item.taxAmount.toFixed(2)}
+                      </td>
+                    </>
+                  )}
                   <td className="py-2 px-2 text-right font-bold text-slate-900">
                     ₹{item.amount.toFixed(2)}
                   </td>
@@ -331,6 +344,12 @@ export function BusinessDocumentView({
                     <p className="text-[10px] text-emerald-700 font-medium">
                       No outstanding amount remains on this invoice.
                     </p>
+                    {data.paymentInfo?.isPaymentFrozen && data.paymentInfo.bankAccountNo && (
+                      <p className="text-[9px] text-emerald-800 mt-1">
+                        Bank: {data.paymentInfo.bankName} • A/C: {data.paymentInfo.bankAccountNo} • IFSC: {data.paymentInfo.bankIfsc}
+                        {data.paymentInfo.upiId ? ` • UPI: ${data.paymentInfo.upiId}` : ""}
+                      </p>
+                    )}
                   </div>
                 ) : data.dynamicUpi?.isConfigured === false ? (
                   <div className="p-2.5 bg-amber-50/80 border border-amber-200 rounded-sm">
@@ -340,6 +359,11 @@ export function BusinessDocumentView({
                     <p className="text-[10px] text-amber-700">
                       UPI payment details have not been configured.
                     </p>
+                    {data.paymentInfo?.bankAccountNo && (
+                      <p className="text-[9px] text-slate-700 mt-1">
+                        Bank: {data.paymentInfo.bankName} ({data.paymentInfo.bankBranch}) • A/C: {data.paymentInfo.bankAccountName} ({data.paymentInfo.bankAccountNo}) • IFSC: {data.paymentInfo.bankIfsc}
+                      </p>
+                    )}
                   </div>
                 ) : data.dynamicUpi?.isPayable && data.dynamicUpi?.qrDataUri ? (
                   <div className="flex items-center gap-3.5 p-2 bg-slate-50/90 border border-slate-200 rounded-sm">
@@ -360,6 +384,11 @@ export function BusinessDocumentView({
                       <p className="text-[9.5px] text-slate-700 font-medium">
                         UPI ID: <span className="font-bold text-slate-900 select-all">{data.dynamicUpi.vpa}</span>
                       </p>
+                      {data.paymentInfo?.bankAccountNo && (
+                        <p className="text-[9px] text-slate-700 leading-tight">
+                          Bank: {data.paymentInfo.bankName} • A/C: {data.paymentInfo.bankAccountName} ({data.paymentInfo.bankAccountNo}) • IFSC: {data.paymentInfo.bankIfsc}
+                        </p>
+                      )}
                       <p className="text-[9px] text-slate-500 leading-tight">
                         Scan to pay using any supported UPI app (GPay, PhonePe, Paytm, BHIM)
                       </p>
@@ -425,34 +454,36 @@ export function BusinessDocumentView({
                 </div>
               )}
 
-              {financials.isIntraState ? (
-                <>
+              {!isNonGst && (
+                financials.isIntraState ? (
+                  <>
+                    <div className="flex justify-between py-1.5 px-3 border-b border-slate-200">
+                      <span className="text-slate-600">
+                        CGST ({financials.cgstRate.toFixed(1)}%)
+                      </span>
+                      <span className="font-semibold text-slate-900">
+                        ₹{financials.cgstAmount.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between py-1.5 px-3 border-b border-slate-200">
+                      <span className="text-slate-600">
+                        SGST ({financials.sgstRate.toFixed(1)}%)
+                      </span>
+                      <span className="font-semibold text-slate-900">
+                        ₹{financials.sgstAmount.toFixed(2)}
+                      </span>
+                    </div>
+                  </>
+                ) : (
                   <div className="flex justify-between py-1.5 px-3 border-b border-slate-200">
                     <span className="text-slate-600">
-                      CGST ({financials.cgstRate.toFixed(1)}%)
+                      IGST ({financials.igstRate.toFixed(1)}%)
                     </span>
                     <span className="font-semibold text-slate-900">
-                      ₹{financials.cgstAmount.toFixed(2)}
+                      ₹{financials.igstAmount.toFixed(2)}
                     </span>
                   </div>
-                  <div className="flex justify-between py-1.5 px-3 border-b border-slate-200">
-                    <span className="text-slate-600">
-                      SGST ({financials.sgstRate.toFixed(1)}%)
-                    </span>
-                    <span className="font-semibold text-slate-900">
-                      ₹{financials.sgstAmount.toFixed(2)}
-                    </span>
-                  </div>
-                </>
-              ) : (
-                <div className="flex justify-between py-1.5 px-3 border-b border-slate-200">
-                  <span className="text-slate-600">
-                    IGST ({financials.igstRate.toFixed(1)}%)
-                  </span>
-                  <span className="font-semibold text-slate-900">
-                    ₹{financials.igstAmount.toFixed(2)}
-                  </span>
-                </div>
+                )
               )}
 
               <div className="flex justify-between py-2 px-3 bg-slate-100 border-b border-slate-300 text-sm font-bold text-[#1B2A4A]">

@@ -1,7 +1,14 @@
 export interface CompanySettings {
   companyName: string;
+  legalName?: string;
   cin?: string;
+  pan?: string;
+  gstRegistered?: boolean;
+  gstRegisteredFrom?: string;
+  entityEffectiveFrom?: string;
+  defaultGstRate?: number;
   tagline: string;
+  address?: string;
   addressLine1: string;
   addressLine2: string;
   city: string;
@@ -12,6 +19,12 @@ export interface CompanySettings {
   email: string;
   website: string;
   gstin?: string;
+  bankName?: string;
+  bankAccountName?: string;
+  bankAccountNo?: string;
+  bankIfsc?: string;
+  bankBranch?: string;
+  upiId?: string;
   logoUrl: string;
   invoicePrefix: string;
   quotationPrefix: string;
@@ -19,9 +32,16 @@ export interface CompanySettings {
 }
 
 export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
-  companyName: "TAMIZH TECH PRIVATE LIMITED",
-  cin: "U28299TZ2026PTC041878",
+  companyName: "Tamizh Tech Robotics Company",
+  legalName: "Tamizh Tech Robotics Company",
+  cin: "",
+  pan: "",
+  gstRegistered: false,
+  gstRegisteredFrom: "",
+  entityEffectiveFrom: "",
+  defaultGstRate: 18,
   tagline: "Robotics & Industrial Automation",
+  address: "Sri Vari Garden, 22, 3rd Cross, Kurumbapalayam, SSKulam, Sarcarsamakulam, Coimbatore, Tamil Nadu, 641107",
   addressLine1: "Sri Vari Garden, 22, 3rd Cross, Kurumbapalayam",
   addressLine2: "SSKulam, Sarcarsamakulam",
   city: "Coimbatore",

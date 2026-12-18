@@ -8,6 +8,11 @@ import { deductStockForIssuedInvoice } from "@/lib/stockService";
 import { getAuthoritativeInvoiceFinancials } from "@/lib/invoiceService";
 import { toPaise, fromPaise, roundToPaise } from "@/lib/money";
 import { requireAuth } from "@/lib/rbac";
+import { getCompanySettings, isGstApplicableForDate } from "@/lib/company";
+import {
+  captureIssuerIdentityOnIssue,
+  freezeInvoicePaymentSnapshotIfNeeded,
+} from "@/lib/issuerSnapshotService";
 import { z } from "zod";
 
 export const revalidate = 0;
@@ -143,12 +148,20 @@ export async function POST(req: NextRequest) {
     const shippingChargeRupees = Math.max(0, Number(validated.shippingCharge) || 0);
     const shippingChargePaise = toPaise(shippingChargeRupees);
 
+    const companySettings = await getCompanySettings();
+    const invoiceDate = new Date(validated.date);
+    const gstApplicable = isGstApplicableForDate(companySettings, invoiceDate);
+
     const subtotalPaise = processedItems.reduce((sum, it) => sum + it.amount, 0);
-    const gstPercent = validated.gstPercent !== undefined && validated.gstPercent !== null && String(validated.gstPercent).trim() !== "" ? Number(validated.gstPercent) : 18;
+    const requestedGstPercent =
+      validated.gstPercent !== undefined && validated.gstPercent !== null && String(validated.gstPercent).trim() !== ""
+        ? Number(validated.gstPercent)
+        : (companySettings.defaultGstRate ?? 18);
+    const gstPercent = gstApplicable ? requestedGstPercent : 0;
     const discountPercent = Number(validated.discountPercent) || 0;
     const discountAmountPaise = roundToPaise(subtotalPaise * (discountPercent / 100));
     const taxablePaise = Math.max(0, subtotalPaise - discountAmountPaise);
-    const gstAmountPaise = roundToPaise(taxablePaise * (gstPercent / 100));
+    const gstAmountPaise = gstApplicable ? roundToPaise(taxablePaise * (gstPercent / 100)) : 0;
     const totalPaise = Math.max(0, taxablePaise + gstAmountPaise + shippingChargePaise);
 
     const initialStatus = (validated.status as any) || "DRAFT";
@@ -207,8 +220,18 @@ export async function POST(req: NextRequest) {
     }
 
     // Lock 1: Draft bills do NOT deduct stock. Only ISSUED bills deduct stock.
-    if (initialStatus === "ISSUED") {
+    if (initialStatus === "ISSUED" || initialStatus === "PAID" || initialStatus === "PARTIALLY_PAID") {
       await deductStockForIssuedInvoice(newInvoice.id);
+      await captureIssuerIdentityOnIssue({
+        docType: "INVOICE",
+        documentId: newInvoice.id,
+        documentNo: newInvoice.invoiceNo,
+        documentDate: newInvoice.date,
+        explicitGstRate: gstPercent,
+      });
+      if (initialStatus === "PAID") {
+        await freezeInvoicePaymentSnapshotIfNeeded(newInvoice.id);
+      }
     }
 
     // Authoritative calculation pipeline

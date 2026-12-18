@@ -70,8 +70,12 @@ export default function EditQuotationPage() {
     fetch("/api/settings")
       .then((res) => res.json())
       .then((data) => {
-        if (data.success && data.settings?.DEFAULT_GST_RATE) {
-          setDefaultGstRate(data.settings.DEFAULT_GST_RATE);
+        if (data.success && data.settings) {
+          const effectiveRate =
+            data.settings.COMPANY_GST_REGISTERED === true && data.settings.DEFAULT_GST_RATE != null
+              ? Number(data.settings.DEFAULT_GST_RATE)
+              : 0;
+          setDefaultGstRate(effectiveRate);
         }
       })
       .catch((err) => console.error("Error loading settings:", err));

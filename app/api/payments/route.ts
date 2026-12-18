@@ -10,6 +10,10 @@ import { BusinessDocumentPDFTemplate } from "@/components/shared/BusinessDocumen
 import { getNormalizedInvoiceData } from "@/lib/businessDocumentData";
 import { sendPaymentReceiptEmail } from "@/lib/mail";
 import { requireAuth } from "@/lib/rbac";
+import {
+  captureIssuerIdentityOnIssue,
+  freezeInvoicePaymentSnapshotIfNeeded,
+} from "@/lib/issuerSnapshotService";
 
 export const revalidate = 0;
 
@@ -133,13 +137,28 @@ export async function POST(req: NextRequest) {
       return payment;
     });
 
-    // 4. If draft was promoted to issued/paid, safely deduct physical inventory stock
+    // 4. If draft was promoted to issued/paid, safely deduct physical inventory stock & snapshot identity
     if (shouldPromoteDraft) {
       try {
         await deductStockForIssuedInvoice(invoice.id);
       } catch (stockErr) {
         console.warn("[Payment Auto-Promote Stock Deduction Warning]:", stockErr);
       }
+      await captureIssuerIdentityOnIssue({
+        docType: "INVOICE",
+        documentId: invoice.id,
+        documentNo: officialInvoiceNo,
+        documentDate: invoice.date,
+        explicitGstRate: invoice.gstPercent,
+      });
+    }
+
+    const updatedInv = await prisma.invoice.findUnique({
+      where: { id: invoice.id },
+      select: { status: true, balance: true },
+    });
+    if (updatedInv && (updatedInv.status === "PAID" || updatedInv.balance <= 0)) {
+      await freezeInvoicePaymentSnapshotIfNeeded(invoice.id);
     }
 
     // Fetch related names for UI

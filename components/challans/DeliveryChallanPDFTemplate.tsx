@@ -318,9 +318,11 @@ export function DeliveryChallanPDFTemplate({
               {logoSrc ? <Image src={logoSrc} style={styles.logo} /> : null}
               <View style={styles.companyInfo}>
                 <Text style={styles.companyTitle}>{company.companyName}</Text>
+                {company.cin ? (
+                  <Text style={styles.companyContact}>CIN: {company.cin}</Text>
+                ) : null}
                 <Text style={styles.companyAddress}>
-                  {company.addressLine1}, {company.addressLine2}, {company.city}, {company.state} -{" "}
-                  {company.pincode}, {company.country}
+                  {[company.addressLine1, company.addressLine2, company.city, company.state, company.pincode, company.country].filter(Boolean).join(", ")}
                 </Text>
                 <Text style={styles.companyContact}>
                   Phone: {company.phone} • Email: {company.email} • {company.website}
@@ -449,7 +451,7 @@ export function DeliveryChallanPDFTemplate({
               1. This Delivery Challan / Gate Pass is an internal goods dispatch document and is NOT an invoice, sale deed, or proof of payment.
             </Text>
             <Text style={styles.disclaimerText}>
-              2. Goods dispatched under this challan remain the property of TAMIZH TECH PRIVATE LIMITED unless covered by a valid commercial tax invoice.
+              2. Goods dispatched under this challan remain the property of {company.companyName} unless covered by a valid commercial tax invoice.
             </Text>
             {challan.notes ? (
               <Text style={[styles.disclaimerText, { marginTop: 2, fontFamily: "Helvetica-Bold" }]}>
@@ -470,7 +472,7 @@ export function DeliveryChallanPDFTemplate({
             </View>
 
             <View style={styles.signatureBox}>
-              <Text style={styles.signatureTitle}>For TAMIZH TECH PRIVATE LIMITED</Text>
+              <Text style={styles.signatureTitle}>For {company.companyName}</Text>
               {signatureSrc ? (
                 <Image src={signatureSrc} style={styles.signatureImage} />
               ) : (

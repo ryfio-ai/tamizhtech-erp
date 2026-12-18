@@ -37,6 +37,7 @@ export function Gstr1ExportCard() {
   const [toDate, setToDate] = useState("");
   const [useCustomDates, setUseCustomDates] = useState(false);
 
+  const [gstRegistered, setGstRegistered] = useState<boolean | null>(null);
   const [summary, setSummary] = useState<Gstr1Summary | null>(null);
   const [documentSummary, setDocumentSummary] = useState<Gstr1DocumentSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -56,6 +57,7 @@ export function Gstr1ExportCard() {
       const res = await fetch(`/api/reports/gstr1?${query}`);
       const json = await res.json();
       if (json.success) {
+        setGstRegistered(json.gstRegistered !== undefined ? Boolean(json.gstRegistered) : true);
         setSummary(json.summary);
         setDocumentSummary(json.documentSummary || null);
       } else {
@@ -103,6 +105,10 @@ export function Gstr1ExportCard() {
       setExportingXlsx(false);
     }
   };
+
+  if (gstRegistered === false) {
+    return null;
+  }
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 sm:p-6 space-y-4">

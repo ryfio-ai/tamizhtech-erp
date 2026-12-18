@@ -18,13 +18,15 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { formatDocumentDateTime } from "@/lib/dateFormat";
+import { CompanySettings, DEFAULT_COMPANY_SETTINGS } from "@/lib/companyProfile";
 
 interface DeliveryChallanViewProps {
   challan: any;
   client?: any;
+  company?: CompanySettings;
 }
 
-export function DeliveryChallanView({ challan, client }: DeliveryChallanViewProps) {
+export function DeliveryChallanView({ challan, client, company = DEFAULT_COMPANY_SETTINGS }: DeliveryChallanViewProps) {
   const router = useRouter();
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -167,16 +169,22 @@ export function DeliveryChallanView({ challan, client }: DeliveryChallanViewProp
               }}
             />
             <div>
-              <h1 className="text-lg font-bold text-slate-900">TAMIZH TECH PRIVATE LIMITED</h1>
-              <p className="text-[11px] font-semibold text-slate-700 mt-0.5">
-                CIN: U28299TZ2026PTC041878
-              </p>
+              <h1 className="text-lg font-bold text-slate-900">{company.companyName}</h1>
+              {company.cin && (
+                <p className="text-[11px] font-semibold text-slate-700 mt-0.5">
+                  CIN: {company.cin}
+                </p>
+              )}
               <p className="text-xs text-slate-500 mt-0.5">
-                Sri Vari Garden, 22, 3rd Cross, Kurumbapalayam, SSKulam, Sarcarsamakulam
+                {[company.addressLine1, company.addressLine2].filter(Boolean).join(", ")}
               </p>
-              <p className="text-xs text-slate-500">Coimbatore, Tamil Nadu - 641107, India</p>
+              {(company.city || company.state || company.pincode) && (
+                <p className="text-xs text-slate-500">
+                  {[company.city, company.state, company.pincode, company.country].filter(Boolean).join(", ")}
+                </p>
+              )}
               <p className="text-xs text-slate-500">
-                Phone: +91 81480 45030 • Email: contact@tamizhtech.in
+                Phone: {company.phone} • Email: {company.email}
               </p>
             </div>
           </div>
@@ -326,7 +334,7 @@ export function DeliveryChallanView({ challan, client }: DeliveryChallanViewProp
             1. This Delivery Challan / Gate Pass is an internal goods dispatch document and is NOT an invoice, sale deed, or proof of payment.
           </p>
           <p className="text-amber-800">
-            2. Goods dispatched under this challan remain the property of TAMIZH TECH PRIVATE LIMITED unless covered by a valid commercial tax invoice.
+            2. Goods dispatched under this challan remain the property of {company.companyName} unless covered by a valid commercial tax invoice.
           </p>
           {challan.notes && (
             <p className="text-amber-900 font-semibold pt-1">
@@ -357,7 +365,7 @@ export function DeliveryChallanView({ challan, client }: DeliveryChallanViewProp
 
           <div className="pl-6 flex flex-col justify-between min-h-[110px]">
             <p className="font-bold text-slate-800 uppercase tracking-wider text-[11px]">
-              For TAMIZH TECH PRIVATE LIMITED
+              For {company.companyName}
             </p>
             <div>
               <div className="h-10 flex items-center">

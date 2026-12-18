@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { type InvoiceFormValues, invoiceSchema } from "@/lib/validations";
@@ -23,6 +23,7 @@ interface InvoiceFormProps {
 }
 
 export function InvoiceForm({ initialData, clients, onSubmit, onCancel, isLoading, preselectedClient, isEditing, invoiceNo }: InvoiceFormProps) {
+  const [gstConfig, setGstConfig] = useState<{ registered: boolean; from: string; rate: number } | null>(null);
   const [submitMode, setSubmitMode] = useState<"DRAFT" | "ISSUED">(
     initialData?.status === "DRAFT" ? "DRAFT" : "ISSUED"
   );
@@ -38,13 +39,47 @@ export function InvoiceForm({ initialData, clients, onSubmit, onCancel, isLoadin
       discountPercent: 0,
       shippingCharge: 0,
       paymentMethod: "UPI",
-      notes: "Thank you for your business with TAMIZH TECH PRIVATE LIMITED!",
+      notes: "Thank you for your business!",
       status: "ISSUED"
     }
   });
 
   const watchItems = (watch("items") as Array<{ description?: string; qty?: number; unitPrice?: number }>) || [];
+  const watchDate = watch("date");
   const watchGst = Number(watch("gstPercent")) || 0;
+
+  useEffect(() => {
+    if (isEditing) return;
+    fetch("/api/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (json?.success && json.settings) {
+          setGstConfig({
+            registered: Boolean(json.settings.COMPANY_GST_REGISTERED),
+            from: (json.settings.COMPANY_GST_REGISTERED_FROM || "").trim(),
+            rate: Number(json.settings.DEFAULT_GST_RATE) || 18,
+          });
+        }
+      })
+      .catch(() => {});
+  }, [isEditing]);
+
+  useEffect(() => {
+    if (isEditing || !gstConfig) return;
+    const dateStr =
+      typeof watchDate === "string"
+        ? watchDate.slice(0, 10)
+        : watchDate instanceof Date
+        ? watchDate.toISOString().slice(0, 10)
+        : "";
+    const gstEnabled =
+      gstConfig.registered && (!gstConfig.from || !dateStr || dateStr >= gstConfig.from);
+    if (!gstEnabled) {
+      setValue("gstPercent", 0);
+    } else if (watchGst === 0 && gstConfig.rate > 0) {
+      setValue("gstPercent", gstConfig.rate);
+    }
+  }, [isEditing, gstConfig, watchDate, setValue]);
   const watchDiscount = Number(watch("discountPercent")) || 0;
   const watchShipping = Number(watch("shippingCharge")) || 0;
 

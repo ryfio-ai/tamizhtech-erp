@@ -46,9 +46,19 @@ export interface DocumentFinancials {
   paymentStatus?: string;
 }
 
+export interface DocumentPaymentInfo {
+  bankName?: string;
+  bankAccountName?: string;
+  bankAccountNo?: string;
+  bankIfsc?: string;
+  bankBranch?: string;
+  upiId?: string;
+  isPaymentFrozen?: boolean;
+}
+
 export interface BusinessDocumentModel {
   docType: "INVOICE" | "QUOTATION";
-  title: string; // "TAX INVOICE" or "QUOTATION"
+  title: string; // "TAX INVOICE", "INVOICE", or "QUOTATION"
   documentNumber: string;
   documentNumberLabel: string; // "Bill No" or "Quote#"
   documentDate: string; // e.g. "18/09/2026, 03:30 PM IST" or "18/09/2026"
@@ -56,6 +66,8 @@ export interface BusinessDocumentModel {
   validUntil?: string; // Quotation only
   placeOfSupply: string; // e.g. "Tamil Nadu (33)"
   company: CompanySettings;
+  gstRegistered?: boolean;
+  paymentInfo?: DocumentPaymentInfo;
   billTo: DocumentParty;
   shipTo: DocumentParty;
   items: DocumentItem[];

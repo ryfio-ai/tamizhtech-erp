@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getGstr1SalesData } from "@/lib/gstr1Service";
+import { getSystemSetting } from "@/lib/settings";
 
 export const revalidate = 0;
 
@@ -22,15 +23,19 @@ export async function GET(req: NextRequest) {
     const financialYear = searchParams.get("financialYear") || undefined;
     const clientId = searchParams.get("clientId") || undefined;
 
-    const data = await getGstr1SalesData({
-      fromDate,
-      toDate,
-      financialYear,
-      clientId,
-    });
+    const [data, gstRegistered] = await Promise.all([
+      getGstr1SalesData({
+        fromDate,
+        toDate,
+        financialYear,
+        clientId,
+      }),
+      getSystemSetting("COMPANY_GST_REGISTERED"),
+    ]);
 
     return NextResponse.json({
       success: true,
+      gstRegistered: Boolean(gstRegistered),
       summary: data.summary,
       documentSummary: data.documentSummary,
       rows: data.rows,

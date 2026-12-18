@@ -84,13 +84,15 @@ export default function NewQuotationPage() {
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.settings) {
-          if (data.settings.DEFAULT_GST_RATE) {
-            setDefaultGstRate(data.settings.DEFAULT_GST_RATE);
-            // update initial line tax rate
-            setItems((prev) =>
-              prev.map((it) => ({ ...it, taxRate: data.settings.DEFAULT_GST_RATE }))
-            );
-          }
+          const effectiveRate =
+            data.settings.COMPANY_GST_REGISTERED === true && data.settings.DEFAULT_GST_RATE != null
+              ? Number(data.settings.DEFAULT_GST_RATE)
+              : 0;
+          setDefaultGstRate(effectiveRate);
+          // update initial line tax rate
+          setItems((prev) =>
+            prev.map((it) => ({ ...it, taxRate: effectiveRate }))
+          );
           if (data.settings.DEFAULT_QUOTATION_TERMS) {
             setTerms(data.settings.DEFAULT_QUOTATION_TERMS);
           }

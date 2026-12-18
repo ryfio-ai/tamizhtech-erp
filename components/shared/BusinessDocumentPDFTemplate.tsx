@@ -444,6 +444,7 @@ export function BusinessDocumentPDFTemplate({ data }: BusinessDocumentPDFTemplat
   } = data;
 
   const isInvoice = data.docType === "INVOICE";
+  const isNonGst = data.gstRegistered === false || company.gstRegistered === false;
 
   return (
     <Document title={`${title}-${documentNumber}`}>
@@ -467,7 +468,9 @@ export function BusinessDocumentPDFTemplate({ data }: BusinessDocumentPDFTemplat
                 {company.cin ? (
                   <Text style={styles.companyGstin}>CIN: {company.cin}</Text>
                 ) : null}
-                {company.gstin ? (
+                {isNonGst ? (
+                  <Text style={styles.companyContact}>Supplier not registered under GST</Text>
+                ) : company.gstin ? (
                   <Text style={styles.companyGstin}>GSTIN: {company.gstin}</Text>
                 ) : null}
               </View>
@@ -550,12 +553,16 @@ export function BusinessDocumentPDFTemplate({ data }: BusinessDocumentPDFTemplat
           <View style={styles.tableContainer}>
             <View style={styles.tableHeader}>
               <Text style={[styles.tableHeaderCol, styles.colIndex]}>#</Text>
-              <Text style={[styles.tableHeaderCol, styles.colDescription]}>Item & Description</Text>
+              <Text style={[styles.tableHeaderCol, isNonGst ? { width: "54%" } : styles.colDescription]}>Item & Description</Text>
               <Text style={[styles.tableHeaderCol, styles.colHsn]}>HSN/SAC</Text>
               <Text style={[styles.tableHeaderCol, styles.colQty]}>Qty</Text>
               <Text style={[styles.tableHeaderCol, styles.colRate]}>Rate</Text>
-              <Text style={[styles.tableHeaderCol, styles.colTaxRate]}>Tax %</Text>
-              <Text style={[styles.tableHeaderCol, styles.colTaxAmount]}>Tax Amt</Text>
+              {!isNonGst ? (
+                <>
+                  <Text style={[styles.tableHeaderCol, styles.colTaxRate]}>Tax %</Text>
+                  <Text style={[styles.tableHeaderCol, styles.colTaxAmount]}>Tax Amt</Text>
+                </>
+              ) : null}
               <Text style={[styles.tableHeaderCol, styles.colAmount]}>Amount</Text>
             </View>
 
@@ -569,7 +576,7 @@ export function BusinessDocumentPDFTemplate({ data }: BusinessDocumentPDFTemplat
                 wrap={false}
               >
                 <Text style={[styles.colIndex, { fontSize: 7.2 }]}>{item.index}</Text>
-                <View style={styles.colDescription}>
+                <View style={isNonGst ? { width: "54%", paddingRight: 4 } : styles.colDescription}>
                   <Text style={styles.itemTitle}>{item.name}</Text>
                   {item.description && item.description !== item.name ? (
                     <Text style={styles.itemNotes}>{item.description}</Text>
@@ -581,8 +588,12 @@ export function BusinessDocumentPDFTemplate({ data }: BusinessDocumentPDFTemplat
                 <Text style={[styles.colHsn, { fontSize: 7.2 }]}>{item.hsnSac || "-"}</Text>
                 <Text style={[styles.colQty, { fontSize: 7.2 }]}>{item.qty}</Text>
                 <Text style={[styles.colRate, { fontSize: 7.2 }]}>{formatRupee(item.rate)}</Text>
-                <Text style={[styles.colTaxRate, { fontSize: 7.2 }]}>{item.taxPercent}%</Text>
-                <Text style={[styles.colTaxAmount, { fontSize: 7.2 }]}>{formatRupee(item.taxAmount)}</Text>
+                {!isNonGst ? (
+                  <>
+                    <Text style={[styles.colTaxRate, { fontSize: 7.2 }]}>{item.taxPercent}%</Text>
+                    <Text style={[styles.colTaxAmount, { fontSize: 7.2 }]}>{formatRupee(item.taxAmount)}</Text>
+                  </>
+                ) : null}
                 <Text style={[styles.colAmount, { fontSize: 7.2, fontFamily: "Roboto-Bold" }]}>
                   {formatRupee(item.amount)}
                 </Text>
@@ -607,6 +618,12 @@ export function BusinessDocumentPDFTemplate({ data }: BusinessDocumentPDFTemplat
                       <View style={styles.upiDetails}>
                         <Text style={[styles.upiTitle, { color: "#166534" }]}>Paid in Full</Text>
                         <Text style={[styles.upiSub, { color: "#15803D" }]}>No outstanding amount remains on this invoice.</Text>
+                        {data.paymentInfo?.isPaymentFrozen && data.paymentInfo.bankAccountNo ? (
+                          <Text style={[styles.upiSub, { color: "#166534", marginTop: 2 }]}>
+                            Bank: {data.paymentInfo.bankName} • A/C: {data.paymentInfo.bankAccountNo} • IFSC: {data.paymentInfo.bankIfsc}
+                            {data.paymentInfo.upiId ? ` • UPI: ${data.paymentInfo.upiId}` : ""}
+                          </Text>
+                        ) : null}
                       </View>
                     </View>
                   ) : data.dynamicUpi?.isConfigured === false ? (
@@ -614,6 +631,11 @@ export function BusinessDocumentPDFTemplate({ data }: BusinessDocumentPDFTemplat
                       <View style={styles.upiDetails}>
                         <Text style={[styles.upiTitle, { color: "#92400E" }]}>UPI Payment Unavailable</Text>
                         <Text style={[styles.upiSub, { color: "#B45309" }]}>UPI payment details have not been configured.</Text>
+                        {data.paymentInfo?.bankAccountNo ? (
+                          <Text style={[styles.upiSub, { color: "#78350F", marginTop: 2 }]}>
+                            Bank: {data.paymentInfo.bankName} • A/C: {data.paymentInfo.bankAccountNo} • IFSC: {data.paymentInfo.bankIfsc}
+                          </Text>
+                        ) : null}
                       </View>
                     </View>
                   ) : (data.dynamicUpi?.isPayable && (data.dynamicUpi.qrDataUri || qrSrc)) ? (
@@ -625,6 +647,11 @@ export function BusinessDocumentPDFTemplate({ data }: BusinessDocumentPDFTemplat
                           Outstanding Amount: ₹{data.dynamicUpi.amountFormatted}
                         </Text>
                         <Text style={styles.upiId}>UPI ID: {data.dynamicUpi.vpa}</Text>
+                        {data.paymentInfo?.bankAccountNo ? (
+                          <Text style={styles.upiSub}>
+                            Bank: {data.paymentInfo.bankName} • A/C: {data.paymentInfo.bankAccountName} ({data.paymentInfo.bankAccountNo}) • IFSC: {data.paymentInfo.bankIfsc}
+                          </Text>
+                        ) : null}
                         <Text style={styles.upiSub}>Scan to pay using any supported UPI app</Text>
                       </View>
                     </View>
@@ -685,23 +712,25 @@ export function BusinessDocumentPDFTemplate({ data }: BusinessDocumentPDFTemplat
                   </View>
                 ) : null}
 
-                {financials.isIntraState ? (
-                  <>
+                {!isNonGst ? (
+                  financials.isIntraState ? (
+                    <>
+                      <View style={styles.totalsRow}>
+                        <Text style={styles.totalsLabel}>CGST ({financials.cgstRate.toFixed(1)}%)</Text>
+                        <Text style={styles.totalsValue}>{formatRupee(financials.cgstAmount)}</Text>
+                      </View>
+                      <View style={styles.totalsRow}>
+                        <Text style={styles.totalsLabel}>SGST ({financials.sgstRate.toFixed(1)}%)</Text>
+                        <Text style={styles.totalsValue}>{formatRupee(financials.sgstAmount)}</Text>
+                      </View>
+                    </>
+                  ) : (
                     <View style={styles.totalsRow}>
-                      <Text style={styles.totalsLabel}>CGST ({financials.cgstRate.toFixed(1)}%)</Text>
-                      <Text style={styles.totalsValue}>{formatRupee(financials.cgstAmount)}</Text>
+                      <Text style={styles.totalsLabel}>IGST ({financials.igstRate.toFixed(1)}%)</Text>
+                      <Text style={styles.totalsValue}>{formatRupee(financials.igstAmount)}</Text>
                     </View>
-                    <View style={styles.totalsRow}>
-                      <Text style={styles.totalsLabel}>SGST ({financials.sgstRate.toFixed(1)}%)</Text>
-                      <Text style={styles.totalsValue}>{formatRupee(financials.sgstAmount)}</Text>
-                    </View>
-                  </>
-                ) : (
-                  <View style={styles.totalsRow}>
-                    <Text style={styles.totalsLabel}>IGST ({financials.igstRate.toFixed(1)}%)</Text>
-                    <Text style={styles.totalsValue}>{formatRupee(financials.igstAmount)}</Text>
-                  </View>
-                )}
+                  )
+                ) : null}
 
                 <View style={styles.totalsRowGrand}>
                   <Text style={styles.grandTotalLabel}>Total</Text>

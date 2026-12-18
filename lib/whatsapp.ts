@@ -141,10 +141,9 @@ export function buildInvoiceWhatsAppMessage(details: InvoiceWhatsAppDetails): st
     `Paid Amount: ₹${paidStr}`,
     `Balance: ₹${balanceStr}`,
     ``,
-    `You can contact TAMIZH TECH PRIVATE LIMITED for any clarification.`,
+    `You can contact TamizhTech for any clarification.`,
     ``,
-    `TAMIZH TECH PRIVATE LIMITED`,
-    `CIN: U28299TZ2026PTC041878`,
+    `TamizhTech`,
     `+91 81480 45030`,
     `https://www.tamizhtech.in`,
   ].join("\n");
@@ -196,8 +195,7 @@ export function buildPaymentWhatsAppMessage(details: PaymentWhatsAppDetails): st
     ``,
     `Thank you.`,
     ``,
-    `TAMIZH TECH PRIVATE LIMITED`,
-    `CIN: U28299TZ2026PTC041878`,
+    `TamizhTech`,
     `+91 81480 45030`,
     `https://www.tamizhtech.in`,
   ].join("\n");

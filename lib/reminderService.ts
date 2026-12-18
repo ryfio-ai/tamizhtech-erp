@@ -226,8 +226,7 @@ export function buildReminderEmailContent(params: {
       <!-- Top Header -->
       <div style="background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%); padding: 28px 24px; text-align: center;">
         <img src="https://www.tamizhtech.in/logo/TTRC%20LOGO.png" alt="Tamizh Tech" style="height: 48px; width: auto; max-width: 200px; object-fit: contain; margin-bottom: 12px; display: inline-block;" />
-        <h1 style="margin: 0; font-size: 19px; font-weight: 700; color: #FFFFFF; letter-spacing: 0.5px;">TAMIZH TECH PRIVATE LIMITED</h1>
-        <p style="margin: 4px 0 0 0; color: #CBD5E1; font-size: 11px;">CIN: U28299TZ2026PTC041878</p>
+        <h1 style="margin: 0; font-size: 19px; font-weight: 700; color: #FFFFFF; letter-spacing: 0.5px;">TAMIZH TECH</h1>
         <p style="margin: 6px 0 0 0; color: #94A3B8; font-size: 13px;">Billing & Payment Reminder</p>
       </div>
 

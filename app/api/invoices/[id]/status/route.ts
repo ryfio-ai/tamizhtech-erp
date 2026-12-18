@@ -3,6 +3,10 @@ import prisma from "@/lib/prisma";
 import { allocateInvoiceNoTx } from "@/lib/sequence";
 import { deductStockForIssuedInvoice, reverseStockForCancelledInvoice } from "@/lib/stockService";
 import { requireAuth } from "@/lib/rbac";
+import {
+  captureIssuerIdentityOnIssue,
+  freezeInvoicePaymentSnapshotIfNeeded,
+} from "@/lib/issuerSnapshotService";
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
@@ -56,6 +60,20 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     } else if (status === "CANCELLED" && currentInvoice.status !== "DRAFT") {
       // Cancelling an issued/paid bill -> reverse stock; retain official invoiceNo permanently
       await reverseStockForCancelledInvoice(params.id);
+    }
+
+    if (currentInvoice.status === "DRAFT" && status !== "DRAFT" && status !== "CANCELLED") {
+      await captureIssuerIdentityOnIssue({
+        docType: "INVOICE",
+        documentId: params.id,
+        documentNo: updated.invoiceNo,
+        documentDate: updated.date,
+        explicitGstRate: updated.gstPercent,
+      });
+    }
+
+    if (status === "PAID" || status === "CANCELLED") {
+      await freezeInvoicePaymentSnapshotIfNeeded(params.id);
     }
 
     return NextResponse.json({ success: true, data: updated });

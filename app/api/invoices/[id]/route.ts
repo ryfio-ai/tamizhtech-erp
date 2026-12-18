@@ -8,6 +8,11 @@ import { getNormalizedInvoiceData } from "@/lib/businessDocumentData";
 import { reconcileStockForUpdatedInvoice, reverseStockForCancelledInvoice, deductStockForIssuedInvoice } from "@/lib/stockService";
 import { allocateInvoiceNoTx } from "@/lib/sequence";
 import { requireAuth } from "@/lib/rbac";
+import { getCompanySettings, isGstApplicableForDate } from "@/lib/company";
+import {
+  captureIssuerIdentityOnIssue,
+  freezeInvoicePaymentSnapshotIfNeeded,
+} from "@/lib/issuerSnapshotService";
 
 export const revalidate = 0;
 
@@ -124,18 +129,26 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       }
     }
 
+    const companySettings = await getCompanySettings();
+    const targetDocDate = body.date ? new Date(body.date) : current.date;
+    const isDraftBeforeUpdate = current.status === "DRAFT";
+    const gstApplicable = isDraftBeforeUpdate
+      ? isGstApplicableForDate(companySettings, targetDocDate)
+      : (current.gstAmount || 0) > 0 || (current.gstPercent || 0) > 0;
+
     const hadItems = Array.isArray(body.items) && body.items.length > 0;
     let subtotalPaise = current.subtotal;
     let discountAmountPaise = current.discountAmount;
     let gstAmountPaise = current.gstAmount;
     let totalPaise = current.total;
 
-    const gstPercent =
+    const requestedGstPercent =
       body.gstPercent !== undefined && body.gstPercent !== null && String(body.gstPercent).trim() !== ""
         ? Number(body.gstPercent)
         : typeof current.gstPercent === "number"
         ? current.gstPercent
-        : 18;
+        : (companySettings.defaultGstRate ?? 18);
+    const gstPercent = gstApplicable ? requestedGstPercent : 0;
 
     const discountPercent =
       body.discountPercent !== undefined && body.discountPercent !== null && String(body.discountPercent).trim() !== ""
@@ -162,7 +175,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       subtotalPaise = processedItems.reduce((sum: number, it: any) => sum + it.amount, 0);
       discountAmountPaise = roundToPaise(subtotalPaise * (discountPercent / 100));
       const taxablePaise = Math.max(0, subtotalPaise - discountAmountPaise);
-      gstAmountPaise = roundToPaise(taxablePaise * (gstPercent / 100));
+      gstAmountPaise = gstApplicable ? roundToPaise(taxablePaise * (gstPercent / 100)) : 0;
       totalPaise = Math.max(0, taxablePaise + gstAmountPaise + shippingChargePaise);
     } else if (body.shippingCharge !== undefined) {
       const taxablePaise = Math.max(0, subtotalPaise - discountAmountPaise);
@@ -270,6 +283,23 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       }
     } else if ((current.status === "DRAFT" || isDraftPromotion) && (nextStatus === "ISSUED" || nextStatus === "PAID" || nextStatus === "PARTIALLY_PAID")) {
       await deductStockForIssuedInvoice(params.id);
+    }
+
+    if (
+      (isDraftPromotion || current.status === "DRAFT") &&
+      (nextStatus === "ISSUED" || nextStatus === "PAID" || nextStatus === "PARTIALLY_PAID")
+    ) {
+      await captureIssuerIdentityOnIssue({
+        docType: "INVOICE",
+        documentId: params.id,
+        documentNo: officialInvoiceNo,
+        documentDate: body.date ? new Date(body.date) : current.date,
+        explicitGstRate: gstPercent,
+      });
+    }
+
+    if (nextStatus === "PAID" || nextStatus === "CANCELLED") {
+      await freezeInvoicePaymentSnapshotIfNeeded(params.id);
     }
 
     const financials = await getAuthoritativeInvoiceFinancials(params.id);
@@ -416,6 +446,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
         balance: 0,
       },
     });
+    await freezeInvoicePaymentSnapshotIfNeeded(params.id);
 
     try {
       await prisma.auditLog.create({

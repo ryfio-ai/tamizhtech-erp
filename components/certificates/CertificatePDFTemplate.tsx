@@ -320,7 +320,7 @@ export function CertificatePDFTemplate({
                 )}
                 <View style={styles.signatureLine} />
                 <Text style={styles.signatoryTitle}>Authorized Signatory</Text>
-                <Text style={styles.signatorySubtitle}>TAMIZH TECH PRIVATE LIMITED</Text>
+                <Text style={styles.signatorySubtitle}>Tamizh Tech Robotics Company</Text>
               </View>
             </View>
           </View>

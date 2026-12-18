@@ -84,8 +84,8 @@ export function buildLegacyIdentitySnapshot(
   docType: IssuerDocType,
   opts?: { gstRegistered?: boolean; gstRate?: number }
 ): DocumentIdentitySnapshot {
-  const gstRegistered = Boolean(opts?.gstRegistered);
-  const gstRate = gstRegistered ? Number(opts?.gstRate ?? 18) : 0;
+  const gstRegistered = opts?.gstRegistered ?? true;
+  const gstRate = Number(opts?.gstRate ?? 0);
   return {
     companyName: DEFAULT_COMPANY_SETTINGS.companyName,
     legalName: DEFAULT_COMPANY_SETTINGS.companyName,
@@ -233,7 +233,7 @@ export async function freezeInvoicePaymentSnapshotIfNeeded(invoiceId: string) {
     if (!invoice) return;
 
     const legacyIdentity = buildLegacyIdentitySnapshot("INVOICE", {
-      gstRegistered: (invoice.gstAmount || 0) > 0 || (invoice.gstPercent || 0) > 0,
+      gstRegistered: true,
       gstRate: invoice.gstPercent || 0,
     });
 

@@ -83,10 +83,9 @@ async function main() {
       continue;
     }
     stats.INVOICE.queued += 1;
-    const gstRegistered = (inv.gstAmount || 0) > 0 || (inv.gstPercent || 0) > 0;
     const identity = buildLegacyIdentitySnapshot("INVOICE", {
-      gstRegistered,
-      gstRate: gstRegistered ? inv.gstPercent || 0 : 0,
+      gstRegistered: true,
+      gstRate: inv.gstPercent || 0,
     });
     const docDate = inv.issuedAt || inv.date;
     // IMPORTANT: write LEGACY identity snapshot ONLY — never write a payment snapshot in backfill
@@ -125,13 +124,13 @@ async function main() {
       continue;
     }
     stats.QUOTATION.queued += 1;
-    const gstRegistered = (q.taxAmount || 0) > 0;
+    const hasTax = (q.taxAmount || 0) > 0;
     const taxableBase = Math.max(1, (q.subtotal || 0) - (q.discountAmount || 0));
-    const inferredRate = gstRegistered
+    const inferredRate = hasTax
       ? Math.round(((q.taxAmount || 0) / taxableBase) * 100)
       : 0;
     const identity = buildLegacyIdentitySnapshot("QUOTATION", {
-      gstRegistered,
+      gstRegistered: true,
       gstRate: inferredRate,
     });
     toInsert.push({
@@ -163,7 +162,7 @@ async function main() {
     }
     stats.CHALLAN.queued += 1;
     const identity = buildLegacyIdentitySnapshot("CHALLAN", {
-      gstRegistered: false,
+      gstRegistered: true,
       gstRate: 0,
     });
     const docDate = ch.date

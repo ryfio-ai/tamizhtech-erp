@@ -190,7 +190,7 @@ export async function getNormalizedInvoiceData(invoiceId: string): Promise<Busin
       documentId: invoiceId,
       documentDate: invoice.issuedAt || invoice.date || invoice.createdAt,
       isDraft,
-      fallbackGstRegistered: (invoice.gstAmount || 0) > 0 || (invoice.gstPercent || 0) > 0,
+      fallbackGstRegistered: true,
       fallbackGstRate: invoice.gstPercent ?? 0,
       invoiceStatus: invoice.status,
       invoiceBalancePaise: invoice.balance,
@@ -366,7 +366,7 @@ export async function getNormalizedQuotationData(quotationId: string): Promise<B
     documentId: quotationId,
     documentDate: quotation.createdAt,
     isDraft,
-    fallbackGstRegistered: (quotation.taxAmount || 0) > 0,
+    fallbackGstRegistered: true,
     fallbackGstRate:
       quotation.subtotal > 0 ? roundMoney((quotation.taxAmount / quotation.subtotal) * 100) : 18,
   });

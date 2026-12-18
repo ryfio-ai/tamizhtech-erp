@@ -893,6 +893,7 @@ interface LetterHeaderFooterProps {
   isDraft: boolean;
   verifyUrl?: string;
   includeVerifyLine?: boolean;
+  customVerifyLine?: string;
 }
 
 export interface CustomLetterheadPdfProps {
@@ -911,6 +912,7 @@ export interface CustomLetterheadPdfProps {
   isDraft: boolean;
   includeQr?: boolean;
   verifyUrl?: string;
+  verifyBaseUrl?: string;
   qrDataUri?: string;
 }
 
@@ -1006,7 +1008,7 @@ function drawFooter(
   displayRef: string,
   fullName: string
 ) {
-  const { company, verifyUrl, isDraft, includeVerifyLine = true } = props;
+  const { company, verifyUrl, isDraft, includeVerifyLine = true, customVerifyLine } = props;
   const marginL = 155;
   const contentW = canvas.width - 2 * marginL;
   const footerRuleY = 3215;
@@ -1029,7 +1031,20 @@ function drawFooter(
     "center"
   );
 
-  if (includeVerifyLine) {
+  if (customVerifyLine && !isDraft) {
+    y = drawPlainWrapped(
+      canvas,
+      customVerifyLine,
+      marginL,
+      y + 4,
+      contentW,
+      29,
+      36,
+      COL_NAVY,
+      true,
+      "center"
+    );
+  } else if (includeVerifyLine) {
     const validLine = isDraft
       ? "DRAFT PREVIEW – Official verification URL issued only upon Super Admin approval."
       : `This document is valid only when verified at ${verifyUrl || "https://tamizhtech-erp.vercel.app"}. Any alteration renders it invalid.`;
@@ -1719,10 +1734,11 @@ export function renderCustomLetterheadToRgbBuffers(
     isDraft,
     includeQr = false,
     verifyUrl,
+    verifyBaseUrl,
     qrDataUri,
   } = props;
 
-  const displayRef = refNo?.trim() || (isDraft ? "DRAFT" : "TTPL/DOC");
+  const displayRef = isDraft ? "DRAFT (Unnumbered)" : refNo?.trim() || "TTPL/LTR";
   const recipientFirstLine =
     (recipientBlock || "")
       .split(/\r?\n/)
@@ -1731,12 +1747,17 @@ export function renderCustomLetterheadToRgbBuffers(
     title?.trim() ||
     company.companyNameBody;
 
+  const cleanVerifyBase = (verifyBaseUrl || "https://tamizhtech-erp.vercel.app").replace(/\/+$/, "");
   const headerFooterProps: LetterHeaderFooterProps = {
     company,
     logoDataUri,
     isDraft,
     verifyUrl,
-    includeVerifyLine: Boolean(includeQr),
+    includeVerifyLine: Boolean(includeQr) || isDraft,
+    customVerifyLine:
+      !isDraft && !includeQr
+        ? `Verify at ${cleanVerifyBase}/people-public/verify using Ref No. ${displayRef}`
+        : undefined,
   };
 
   const marginL = 155;
@@ -1763,18 +1784,16 @@ export function renderCustomLetterheadToRgbBuffers(
     }
   };
 
-  // Date (left) + optional Ref (right)
+  // Date (left) + Ref (right: DRAFT (Unnumbered) in preview, real TTPL/LTR or TTPL/CERT on download)
   const datePrefixW = cur.measureText("Date: ", 40, true);
   cur.drawText("Date: ", marginL, y, 40, COL_DARK, true);
   cur.drawText(issueDateFormatted, marginL + datePrefixW, y, 40, COL_BODY, false);
 
-  if (refNo?.trim()) {
-    const refPrefixW = cur.measureText("Ref: ", 40, true);
-    const refValW = cur.measureText(refNo.trim(), 40, false);
-    const refStartX = marginL + contentW - refPrefixW - refValW;
-    cur.drawText("Ref: ", refStartX, y, 40, COL_DARK, true);
-    cur.drawText(refNo.trim(), refStartX + refPrefixW, y, 40, COL_BODY, false);
-  }
+  const refPrefixW = cur.measureText("Ref: ", 40, true);
+  const refValW = cur.measureText(displayRef, 40, false);
+  const refStartX = marginL + contentW - refPrefixW - refValW;
+  cur.drawText("Ref: ", refStartX, y, 40, COL_DARK, true);
+  cur.drawText(displayRef, refStartX + refPrefixW, y, 40, COL_BODY, false);
   y += 88;
 
   // Optional Centered Title

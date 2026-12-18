@@ -570,17 +570,31 @@ async function runTests() {
   const customPdf = buildCustomLetterheadPdf({
     company,
     logoDataUri,
-    signatories: sampleProps.signatories.slice(0, 1),
+    signatories: [],
     issueDateFormatted: "18 December 2026",
-    refNo: "TTPL/GEN/2026/002",
+    refNo: "TTPL/LTR/2026/0002",
     title: "TO WHOMSOEVER IT MAY CONCERN",
-    bodyContent: "Short confirmation letter rendered without QR code.",
+    bodyContent: "Short confirmation letter rendered without signature block or QR code.",
     isDraft: false,
     includeQr: false,
+    verifyBaseUrl: DEFAULT_VERIFY_BASE_URL,
   });
   const customStr = customPdf.toString("latin1");
   assert(customStr.includes("%PDF-1.7") && !customStr.includes("/Type /Font"), "Custom PDF must be image-only 0-font");
-  console.log(`[PASS] Custom Letterhead PDF (${customPages.length}-page pagination, header/footer/signatures, QR-free by default) & defaults verified`);
+
+  const customPreviewPdf = buildCustomLetterheadPdf({
+    company,
+    logoDataUri,
+    signatories: sampleProps.signatories.slice(0, 1),
+    issueDateFormatted: "18 December 2026",
+    refNo: "SHOULD_NOT_APPEAR",
+    title: "DRAFT PREVIEW",
+    bodyContent: "Preview content stays unnumbered.",
+    isDraft: true,
+    includeQr: false,
+  });
+  assert(customPreviewPdf.toString("latin1").includes("%PDF-1.7"));
+  console.log(`[PASS] Custom Letterhead PDF (${customPages.length}-page pagination, No Signature Block, preview DRAFT mode, QR-free by default) & defaults verified`);
 
   void DEFAULT_EMAIL_TEMPLATES;
   console.log("\nAll Letters & Certificates tests PASSED.");

@@ -257,7 +257,7 @@ export default function LetterheadSettingsPage() {
       setTimeout(() => URL.revokeObjectURL(url), 5000);
       toast.success(
         letterNo
-          ? `Downloaded ${filename} (Verification Ref: ${letterNo})`
+          ? `Downloaded ${filename} — Tracked as ${letterNo} in Letters & Certificates`
           : `Downloaded ${filename}`
       );
     } catch (err: any) {
@@ -356,14 +356,10 @@ export default function LetterheadSettingsPage() {
                   />
                 </div>
                 <div>
-                  <Label className="text-xs">Ref No (Optional)</Label>
-                  <Input
-                    placeholder="e.g. TTPL/GEN/2026/01"
-                    value={customForm.refNo}
-                    onChange={(e) =>
-                      setCustomForm({ ...customForm, refNo: e.target.value })
-                    }
-                  />
+                  <Label className="text-xs">Ref No. (Auto-assigned on Download)</Label>
+                  <div className="h-10 border rounded-md px-3 flex items-center text-xs font-mono bg-slate-50 text-slate-600">
+                    {customForm.includeQr ? "TTPL/CERT/{YYYY}/NNNN" : "TTPL/LTR/{YYYY}/NNNN"}
+                  </div>
                 </div>
                 <div>
                   <Label className="text-xs">Authorized Signatory</Label>
@@ -467,8 +463,10 @@ export default function LetterheadSettingsPage() {
                     className="mt-0.5"
                   />
                   <span>
-                    Include Verification QR Code{" "}
-                    <span className="text-slate-400">(for Certifications only)</span>
+                    Certification — Include Verification QR Code{" "}
+                    <span className="text-slate-400">
+                      (assigns TTPL/CERT ref; unchecked uses TTPL/LTR without QR &amp; verifies by Ref No.)
+                    </span>
                   </span>
                 </label>
               </div>

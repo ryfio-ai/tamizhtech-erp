@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
         mode,
         signatoryChoice: String(body.signatoryChoice || "A"),
         issueDate: body.issueDate ? String(body.issueDate) : undefined,
-        refNo: body.refNo ? String(body.refNo) : "",
+        externalRef: body.externalRef ? String(body.externalRef) : undefined,
         recipientBlock: body.recipientBlock ? String(body.recipientBlock) : "",
         title: body.title ? String(body.title) : "",
         subject: body.subject ? String(body.subject) : "",
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
         includeQr: Boolean(body.includeQr),
         requestOrigin: req.nextUrl?.origin,
       },
-      { userId: auth.context.userId }
+      { userId: auth.context.userId, name: auth.context.name }
     );
 
     return new NextResponse(new Uint8Array(res.pdfBuffer), {
@@ -49,6 +49,8 @@ export async function POST(req: NextRequest) {
         "Cache-Control": "no-store",
         ...(res.verificationId ? { "X-Verification-Id": res.verificationId } : {}),
         ...(res.letterNo ? { "X-Letter-No": res.letterNo } : {}),
+        ...(res.recordId ? { "X-Record-Id": res.recordId } : {}),
+        ...(mode === "download" ? { "X-Sha256-Hash": res.sha256Hash } : {}),
       },
     });
   } catch (err: any) {

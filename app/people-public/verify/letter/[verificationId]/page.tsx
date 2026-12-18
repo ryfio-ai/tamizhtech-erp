@@ -281,6 +281,15 @@ export default function VerifyLetterPublicPage() {
             </div>
           )}
         </div>
+
+        <div className="text-center text-xs text-slate-500">
+          <a
+            href="/people-public/verify"
+            className="text-[#1F2A44] underline hover:text-[#E87722] font-medium"
+          >
+            Look up any document by Reference Number &amp; Issue Date →
+          </a>
+        </div>
       </div>
     </div>
   );

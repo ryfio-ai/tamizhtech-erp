@@ -21,6 +21,7 @@ import type { LetterDocumentType } from "@/lib/people/letterSettingsService";
 
 const STATUS_BADGE: Record<string, string> = {
   DRAFT: "bg-slate-100 text-slate-700 border-slate-200",
+  ISSUED: "bg-emerald-100 text-emerald-800 border-emerald-200",
   APPROVED_SENT: "bg-emerald-100 text-emerald-800 border-emerald-200",
   APPROVED_NOT_SENT: "bg-amber-100 text-amber-800 border-amber-200",
   REVOKED: "bg-red-100 text-red-800 border-red-200",
@@ -45,6 +46,7 @@ export default function LettersAndCertificatesPage() {
     letterNo: string;
   } | null>(null);
   const [revokeReason, setRevokeReason] = useState("");
+  const [customViewTarget, setCustomViewTarget] = useState<any | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -139,6 +141,8 @@ export default function LettersAndCertificatesPage() {
           <option value="INTERNSHIP_CERTIFICATE">Internship Certificate</option>
           <option value="EXPERIENCE_CERTIFICATE">Experience Certificate</option>
           <option value="BONAFIDE_LETTER">Bonafide Letter</option>
+          <option value="CUSTOM_LETTER">Custom Letter (TTPL/LTR)</option>
+          <option value="CUSTOM_CERTIFICATION">Custom Certification (TTPL/CERT)</option>
         </select>
         <select
           value={statusFilter}
@@ -147,6 +151,7 @@ export default function LettersAndCertificatesPage() {
         >
           <option value="ALL">All Statuses</option>
           <option value="DRAFT">Draft</option>
+          <option value="ISSUED">Issued (Custom PDF)</option>
           <option value="APPROVED_SENT">Approved &amp; Sent</option>
           <option value="APPROVED_NOT_SENT">Approved (Not Sent)</option>
           <option value="REVOKED">Revoked</option>
@@ -291,9 +296,13 @@ export default function LettersAndCertificatesPage() {
                         size="sm"
                         variant="outline"
                         onClick={() => {
-                          setModalLetterId(ltr.id);
-                          setModalDocType(ltr.documentType);
-                          setModalOpen(true);
+                          if (ltr.customDocument) {
+                            setCustomViewTarget(ltr);
+                          } else {
+                            setModalLetterId(ltr.id);
+                            setModalDocType(ltr.documentType);
+                            setModalOpen(true);
+                          }
                         }}
                       >
                         <Eye className="w-3.5 h-3.5 mr-1" />
@@ -311,7 +320,7 @@ export default function LettersAndCertificatesPage() {
                               <Download className="w-3.5 h-3.5" />
                             </Button>
                           </a>
-                          {ltr.verificationId && (
+                          {(ltr.isCertification || !ltr.customDocument) && ltr.verificationId ? (
                             <a
                               href={`/people-public/verify/letter/${ltr.verificationId}`}
                               target="_blank"
@@ -321,37 +330,50 @@ export default function LettersAndCertificatesPage() {
                                 <ExternalLink className="w-3.5 h-3.5" />
                               </Button>
                             </a>
+                          ) : (
+                            <a
+                              href="/people-public/verify"
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <Button size="sm" variant="ghost" title="Public Ref No. Lookup">
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </Button>
+                            </a>
                           )}
                           {(ltr.status === "APPROVED_SENT" ||
-                            ltr.status === "APPROVED_NOT_SENT") && (
+                            ltr.status === "APPROVED_NOT_SENT" ||
+                            ltr.status === "ISSUED") && (
                             <>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                title="Create Re-issue Draft"
-                                onClick={async () => {
-                                  const res = await fetch(
-                                    `/api/v2/people/internships/letters/${ltr.id}`,
-                                    {
-                                      method: "PATCH",
-                                      headers: { "Content-Type": "application/json" },
-                                      body: JSON.stringify({ action: "REISSUE" }),
+                              {!ltr.customDocument && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  title="Create Re-issue Draft"
+                                  onClick={async () => {
+                                    const res = await fetch(
+                                      `/api/v2/people/internships/letters/${ltr.id}`,
+                                      {
+                                        method: "PATCH",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({ action: "REISSUE" }),
+                                      }
+                                    );
+                                    const json = await res.json();
+                                    if (json.success && json.draft?.id) {
+                                      toast.success("Re-issue draft created");
+                                      setModalLetterId(json.draft.id);
+                                      setModalDocType(ltr.documentType);
+                                      setModalOpen(true);
+                                      load();
+                                    } else {
+                                      toast.error(json.error || "Re-issue failed");
                                     }
-                                  );
-                                  const json = await res.json();
-                                  if (json.success && json.draft?.id) {
-                                    toast.success("Re-issue draft created");
-                                    setModalLetterId(json.draft.id);
-                                    setModalDocType(ltr.documentType);
-                                    setModalOpen(true);
-                                    load();
-                                  } else {
-                                    toast.error(json.error || "Re-issue failed");
-                                  }
-                                }}
-                              >
-                                <RefreshCw className="w-3.5 h-3.5" />
-                              </Button>
+                                  }}
+                                >
+                                  <RefreshCw className="w-3.5 h-3.5" />
+                                </Button>
+                              )}
                               <Button
                                 size="sm"
                                 variant="ghost"
@@ -424,6 +446,69 @@ export default function LettersAndCertificatesPage() {
             >
               Cancel
             </Button>
+          </div>
+        </div>
+      )}
+
+      {customViewTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4 shadow-xl">
+            <div className="flex items-start justify-between gap-3 border-b pb-3">
+              <div>
+                <div className="font-mono text-sm font-bold text-[#1F2A44]">
+                  {customViewTarget.letterNo} · {customViewTarget.documentType}
+                </div>
+                <div className="text-xs text-slate-500 mt-0.5">
+                  Issued Date: {customViewTarget.customSnapshot?.issueDateFormatted || customViewTarget.snapshot?.issueDateFormatted} · Signatory: {customViewTarget.signedByText}
+                </div>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => setCustomViewTarget(null)}>
+                Close
+              </Button>
+            </div>
+            {customViewTarget.customSnapshot?.to && (
+              <div className="text-xs">
+                <div className="font-semibold text-slate-500 uppercase">To</div>
+                <pre className="whitespace-pre-wrap font-sans text-slate-800 mt-1">
+                  {customViewTarget.customSnapshot.to}
+                </pre>
+              </div>
+            )}
+            {customViewTarget.customSnapshot?.title && (
+              <div className="text-xs">
+                <span className="font-semibold text-slate-500 uppercase">Title: </span>
+                <span className="font-bold text-slate-900">{customViewTarget.customSnapshot.title}</span>
+              </div>
+            )}
+            {customViewTarget.customSnapshot?.subject && (
+              <div className="text-xs">
+                <span className="font-semibold text-slate-500 uppercase">Subject: </span>
+                <span className="text-slate-900">{customViewTarget.customSnapshot.subject}</span>
+              </div>
+            )}
+            <div className="text-xs border rounded-lg p-3 bg-slate-50">
+              <div className="font-semibold text-slate-500 uppercase mb-1">Center Body Snapshot</div>
+              <pre className="whitespace-pre-wrap font-sans text-slate-800 leading-relaxed">
+                {customViewTarget.customSnapshot?.body || ""}
+              </pre>
+            </div>
+            {customViewTarget.sha256Hash && (
+              <div className="text-[11px] font-mono text-slate-500 break-all">
+                SHA-256: {customViewTarget.sha256Hash}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2 justify-end pt-2 border-t">
+              <a
+                href={`/api/v2/people/internships/letters/${customViewTarget.id}/download`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Button size="sm" className="bg-[#E87722] hover:bg-[#d66917] text-white">
+                  <Download className="w-3.5 h-3.5 mr-1.5" />
+                  Re-download Stored PDF
+                </Button>
+              </a>
+            </div>
           </div>
         </div>
       )}

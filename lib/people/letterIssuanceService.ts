@@ -270,7 +270,7 @@ export interface CustomLetterheadRequest {
   mode: "preview" | "download";
   signatoryChoice?: SignatoryChoice;
   issueDate?: string;
-  refNo?: string;
+  externalRef?: string;
   recipientBlock?: string;
   title?: string;
   subject?: string;
@@ -283,13 +283,14 @@ export interface CustomLetterheadRequest {
 
 export async function generateCustomLetterheadDocument(
   input: CustomLetterheadRequest,
-  actor: { userId: string }
+  actor: { userId: string; name?: string | null }
 ): Promise<{
   pdfBuffer: Buffer;
   filename: string;
   sha256Hash: string;
   letterNo: string | null;
   verificationId: string | null;
+  recordId: string | null;
 }> {
   const settings = await getRawLetterSettings();
   const isDraft = input.mode !== "download";
@@ -298,9 +299,12 @@ export async function generateCustomLetterheadDocument(
     throw new Error("Center body content is required.");
   }
 
-  const includeQr = Boolean(input.includeQr);
-  const issueDateObj = input.issueDate ? new Date(input.issueDate) : new Date();
-  const validDate = !isNaN(issueDateObj.getTime()) ? issueDateObj : new Date();
+  const isCertification = Boolean(input.includeQr);
+  const rawIso = String(input.issueDate || "").trim();
+  const issueDateIso = /^\d{4}-\d{2}-\d{2}$/.test(rawIso)
+    ? rawIso
+    : new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  const validDate = new Date(`${issueDateIso}T12:00:00+05:30`);
   const issueDateFormatted = formatLongDateDDMonthYYYY(validDate);
   const signatoryChoice = input.signatoryChoice || "A";
 
@@ -310,27 +314,26 @@ export async function generateCustomLetterheadDocument(
     !isDraft
   );
 
+  const baseUrl = resolveVerifyBaseUrl(settings, input.requestOrigin);
   let verificationId: string | null = null;
   let verifyUrl: string | undefined;
   let qrDataUri: string | undefined;
-  let trackedLetterNo: string | null = input.refNo?.trim() || null;
+  let trackedLetterNo: string | null = null;
 
-  if (!isDraft && includeQr) {
-    const baseUrl = resolveVerifyBaseUrl(settings, input.requestOrigin);
+  if (!isDraft) {
+    const yy = validDate.getFullYear();
+    trackedLetterNo = isCertification
+      ? await allocatePeopleSequence(`CUSTOM_CERT_${yy}`, `TTPL/CERT/${yy}/`, 4)
+      : await allocatePeopleSequence(`CUSTOM_LTR_${yy}`, `TTPL/LTR/${yy}/`, 4);
+
     verificationId = crypto.randomBytes(12).toString("hex");
-    verifyUrl = `${baseUrl}/people-public/verify/letter/${verificationId}`;
-    qrDataUri = await QRCode.toDataURL(verifyUrl, {
-      margin: 1,
-      width: 260,
-      errorCorrectionLevel: "M",
-    });
-    if (!trackedLetterNo) {
-      const yy = validDate.getFullYear();
-      trackedLetterNo = await allocatePeopleSequence(
-        `CUSTOM_CERT_${yy}`,
-        `TTPL/CERT/${yy}/`,
-        4
-      );
+    if (isCertification) {
+      verifyUrl = `${baseUrl}/people-public/verify/letter/${verificationId}`;
+      qrDataUri = await QRCode.toDataURL(verifyUrl, {
+        margin: 1,
+        width: 260,
+        errorCorrectionLevel: "M",
+      });
     }
   }
 
@@ -349,7 +352,7 @@ export async function generateCustomLetterheadDocument(
     logoSvgXml: assets.logoSvgXml,
     signatories: assets.signatories,
     issueDateFormatted,
-    refNo: trackedLetterNo || input.refNo || "",
+    refNo: trackedLetterNo || "",
     recipientBlock: input.recipientBlock || "",
     title: input.title || "",
     subject: input.subject || "",
@@ -357,8 +360,9 @@ export async function generateCustomLetterheadDocument(
     bodyContent,
     closingLine: input.closingLine || "Yours sincerely,",
     isDraft,
-    includeQr,
+    includeQr: isCertification,
     verifyUrl,
+    verifyBaseUrl: baseUrl,
     qrDataUri,
   };
 
@@ -369,7 +373,8 @@ export async function generateCustomLetterheadDocument(
       applyDigitalSignature: !isDraft,
     });
 
-  if (!isDraft && includeQr && verificationId && trackedLetterNo) {
+  let recordId: string | null = null;
+  if (!isDraft && verificationId && trackedLetterNo) {
     await ensurePeopleIndexes();
     const db = await getMongoDb();
     const col = db.collection(PEOPLE_COLLECTIONS.ISSUED_LETTERS);
@@ -385,58 +390,80 @@ export async function generateCustomLetterheadDocument(
         .map((s) => s.trim())
         .find(Boolean) ||
       input.title?.trim() ||
-      "Custom Certificate Recipient";
-    const signedByText = assets.signatories
-      .map((s) => `${s.name}, ${s.designation}`)
-      .join(" & ");
+      input.subject?.trim() ||
+      (isCertification ? "Custom Certificate Recipient" : "Official Letter Recipient");
+    const signedByText =
+      assets.signatories.length > 0
+        ? assets.signatories.map((s) => `${s.name}, ${s.designation}`).join(" & ")
+        : "No Signature Block";
 
-    await col.insertOne({
-      documentType: "INTERNSHIP_CERTIFICATE",
+    const docType = isCertification ? "CUSTOM_CERTIFICATION" : "CUSTOM_LETTER";
+    const now = new Date();
+    const insertRes = await col.insertOne({
+      documentType: docType,
       customDocument: true,
+      isCertification,
       letterNo: trackedLetterNo,
       verificationId,
       sha256Hash,
       pdfStorageKey,
       signatoryChoice,
+      signedByText,
       digitallySigned,
       signerSubject,
-      status: "APPROVED_NOT_SENT",
-      issuedAt: validDate,
+      status: "ISSUED",
+      issueDateIso,
+      issuedAt: now,
       issuedBy: actor.userId,
+      issuedByName: actor.name || null,
       snapshot: {
-        documentType: "CUSTOM_CERTIFICATION",
+        documentType: docType,
         companyNameHeader: settings.companyNameHeader,
         companyNameBody: settings.companyNameBody,
         cin: settings.cin,
         registeredOfficeAddress: settings.registeredOfficeAddress,
         studentDisplayName: recipientName,
-        institutionOrDesignation: input.subject?.trim() || input.title?.trim() || "Certification",
-        role: input.title?.trim() || "Custom Certification",
+        institutionOrDesignation:
+          input.subject?.trim() || input.title?.trim() || (isCertification ? "Certification" : "Official Letter"),
+        role: input.title?.trim() || input.subject?.trim() || (isCertification ? "Custom Certification" : "Custom Letter"),
         periodText: issueDateFormatted,
         issueDateFormatted,
-        signedByText: signedByText || settings.companyNameBody,
+        issueDateIso,
+        signedByText,
       },
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      customSnapshot: {
+        to: String(input.recipientBlock || ""),
+        title: String(input.title || ""),
+        subject: String(input.subject || ""),
+        salutation: String(input.salutation || ""),
+        body: bodyContent,
+        closingLine: String(input.closingLine || "Yours sincerely,"),
+        issueDateIso,
+        issueDateFormatted,
+        signatoryChoice,
+        signedByText,
+        externalRef: input.externalRef ? String(input.externalRef).trim() : null,
+      },
+      createdAt: now,
+      updatedAt: now,
     });
-  }
+    recordId = insertRes.insertedId.toString();
 
-  if (!isDraft) {
     await logPeopleAudit({
       userId: actor.userId,
       action: "CUSTOM_LETTERHEAD_PDF_DOWNLOADED",
-      entityId: verificationId || "CUSTOM",
+      entityId: recordId,
       newData: {
-        refNo: trackedLetterNo,
-        title: input.title || null,
+        letterNo: trackedLetterNo,
+        verificationId,
+        documentType: docType,
         signatoryChoice,
-        includeQr,
+        includeQr: isCertification,
         sha256Hash,
       },
     });
   }
 
-  const dateTag = validDate.toISOString().slice(0, 10);
   const safeRef = (trackedLetterNo || input.title || "Letterhead")
     .replace(/[^A-Za-z0-9._-]+/g, "_")
     .replace(/^_+|_+$/g, "")
@@ -444,10 +471,11 @@ export async function generateCustomLetterheadDocument(
 
   return {
     pdfBuffer,
-    filename: `TamizhTech_${safeRef || "Letterhead"}_${dateTag}.pdf`,
+    filename: `TamizhTech_${safeRef || "Letterhead"}_${issueDateIso}.pdf`,
     sha256Hash,
     letterNo: trackedLetterNo,
     verificationId,
+    recordId,
   };
 }
 
@@ -1523,6 +1551,8 @@ export async function listIssuedLetters(filters?: {
   return docs.map((d) => ({
     id: d._id.toString(),
     documentType: d.documentType,
+    customDocument: Boolean(d.customDocument),
+    isCertification: Boolean(d.isCertification),
     letterNo: d.letterNo || null,
     verificationId: d.verificationId || null,
     personId: d.personId || null,
@@ -1542,6 +1572,7 @@ export async function listIssuedLetters(filters?: {
     issuedBy: d.issuedBy || null,
     issuedByName: d.issuedByName || null,
     issuedAt: d.issuedAt || null,
+    issueDateIso: d.issueDateIso || null,
     createdAt: d.createdAt,
     revokedReason: d.revokedReason || null,
     supersededByLetterNo: d.supersededByLetterNo || null,
@@ -1555,6 +1586,7 @@ export async function listIssuedLetters(filters?: {
           signedByText: d.snapshot.signedByText,
         }
       : null,
+    customSnapshot: d.customSnapshot || null,
   }));
 }
 
@@ -1733,6 +1765,54 @@ export async function verifyIssuedLetterPublic(verificationId: string) {
     .collection(PEOPLE_COLLECTIONS.ISSUED_LETTERS)
     .findOne<Record<string, any>>({ verificationId: verificationId.trim() });
   if (!doc) return null;
+  return buildPublicVerificationView(doc);
+}
+
+/**
+ * Public Ref No. + Issue Date lookup (returns ONLY status, type, recipient name, date, signedBy — zero content).
+ * Exact date match is required; mismatched date returns null.
+ */
+export async function verifyLetterByRefAndDate(
+  refNo: string,
+  issueDateIso: string
+) {
+  const cleanRef = String(refNo || "").trim();
+  const cleanDate = String(issueDateIso || "").trim();
+  if (!cleanRef || !/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    return null;
+  }
+
+  await ensurePeopleIndexes();
+  const db = await getMongoDb();
+  const escaped = cleanRef.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const doc = await db
+    .collection(PEOPLE_COLLECTIONS.ISSUED_LETTERS)
+    .findOne<Record<string, any>>({
+      letterNo: { $regex: new RegExp(`^${escaped}$`, "i") },
+      status: { $ne: "DRAFT" },
+    });
+
+  if (!doc) return null;
+
+  let storedIso: string | null =
+    typeof doc.issueDateIso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(doc.issueDateIso)
+      ? doc.issueDateIso
+      : null;
+
+  if (!storedIso && doc.issuedAt) {
+    storedIso = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+    }).format(new Date(doc.issuedAt));
+  }
+
+  if (storedIso !== cleanDate) {
+    // Also check snapshot formatted long date (in case issuedAt UTC/IST differed on historical records)
+    const targetFormatted = formatLongDateDDMonthYYYY(new Date(`${cleanDate}T12:00:00+05:30`));
+    if (doc.snapshot?.issueDateFormatted !== targetFormatted) {
+      return null;
+    }
+  }
+
   return buildPublicVerificationView(doc);
 }
 

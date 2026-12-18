@@ -1,7 +1,31 @@
-import "dotenv/config";
+import fs from "fs";
+import path from "path";
 import readline from "readline";
 import bcrypt from "bcryptjs";
-import prisma from "@/lib/prisma";
+import { PrismaClient } from "@prisma/client";
+
+function loadDotEnvIfUnset(filePath = path.join(process.cwd(), ".env")) {
+  if (!fs.existsSync(filePath)) return;
+  for (const rawLine of fs.readFileSync(filePath, "utf8").split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq <= 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    if (process.env[key] !== undefined) continue;
+    let val = trimmed.slice(eq + 1).trim();
+    if (
+      (val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'"))
+    ) {
+      val = val.slice(1, -1);
+    }
+    process.env[key] = val;
+  }
+}
+
+loadDotEnvIfUnset();
+const prisma = new PrismaClient();
 
 const BCRYPT_COST = 12; // Matches app/api/employees/route.ts and prisma/seed.ts
 const MIN_PASSWORD_LENGTH = 12;

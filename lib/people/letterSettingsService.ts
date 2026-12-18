@@ -231,9 +231,10 @@ export const DEFAULT_LETTER_SETTINGS: Omit<
   companyNameHeader: "TAMIZH TECH PRIVATE LIMITED",
   companyNameBody: "Tamizh Tech Private Limited",
   cin: "U28299TZ2026PTC041878",
-  registeredOfficeAddress: "",
+  registeredOfficeAddress:
+    "DNo 14/34, Kalarpatti, Idappadi, Salem, Tamil Nadu, India, 637101",
   communicationAddress:
-    "Thiruchendur Gdn Rd, Kurumbapalayam, Coimbatore, Tamil Nadu 641107, India",
+    "Thiruchendur Gdn Rd, Kurumbapalayam, Coimbatore, Tamil Nadu 641107",
   website: "www.tamizhtech.in",
   email: "office@tamizhtech.in",
   phone: "+91 81480 45030",
@@ -348,11 +349,11 @@ export async function getRawLetterSettings(): Promise<LetterSettingsRecord> {
       doc?.companyNameBody || DEFAULT_LETTER_SETTINGS.companyNameBody,
     cin: doc?.cin || DEFAULT_LETTER_SETTINGS.cin,
     registeredOfficeAddress:
-      typeof doc?.registeredOfficeAddress === "string"
-        ? doc.registeredOfficeAddress
-        : DEFAULT_LETTER_SETTINGS.registeredOfficeAddress,
+      doc?.registeredOfficeAddress?.trim() ||
+      DEFAULT_LETTER_SETTINGS.registeredOfficeAddress,
     communicationAddress:
-      doc?.communicationAddress || DEFAULT_LETTER_SETTINGS.communicationAddress,
+      doc?.communicationAddress?.trim() ||
+      DEFAULT_LETTER_SETTINGS.communicationAddress,
     website: doc?.website || DEFAULT_LETTER_SETTINGS.website,
     email: doc?.email || DEFAULT_LETTER_SETTINGS.email,
     phone: doc?.phone || DEFAULT_LETTER_SETTINGS.phone,

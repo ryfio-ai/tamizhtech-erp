@@ -41,8 +41,10 @@ export default function LetterheadSettingsPage() {
     companyNameHeader: "TAMIZH TECH PRIVATE LIMITED",
     companyNameBody: "Tamizh Tech Private Limited",
     cin: "U28299TZ2026PTC041878",
-    registeredOfficeAddress: "",
-    communicationAddress: "",
+    registeredOfficeAddress:
+      "DNo 14/34, Kalarpatti, Idappadi, Salem, Tamil Nadu, India, 637101",
+    communicationAddress:
+      "Thiruchendur Gdn Rd, Kurumbapalayam, Coimbatore, Tamil Nadu 641107",
     website: "",
     email: "",
     phone: "",

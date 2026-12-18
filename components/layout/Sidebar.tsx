@@ -64,7 +64,16 @@ export function Sidebar({
   const isSales = ["SUPER_ADMIN", "ADMIN", "SALES", "MANAGER"].includes(role);
   const isOps = ["SUPER_ADMIN", "ADMIN", "OPERATIONS", "ENGINEERING"].includes(role);
 
-  const navigationGroups = [
+  const navigationGroups: Array<{
+    title: string;
+    items: Array<{
+      name: string;
+      href: string;
+      icon: React.ComponentType<{ className?: string }>;
+      badge?: number;
+      activePrefixes?: string[];
+    }>;
+  }> = [
     {
       title: "Core",
       items: [
@@ -93,13 +102,11 @@ export function Sidebar({
       ],
     },
     {
-      title: "EDUCATION",
+      title: "STUDENTS & EMPLOYEES",
       items: [
-        { name: "Applications", href: "/applications", icon: Users },
-        { name: "Certificates", href: "/certificates", icon: Award },
         ...(peopleEnabled
-          ? [{ name: "People & Learning", href: "/people", icon: GraduationCap }]
-          : []),
+          ? [{ name: "Students & Employees", href: "/people", icon: GraduationCap, activePrefixes: ["/people", "/hr"] }]
+          : [{ name: "Full-Time / Staff", href: "/hr", icon: Users }]),
       ],
     },
     {
@@ -172,8 +179,10 @@ export function Sidebar({
             )}
 
             {group.items.map((item) => {
-              const isActive =
-                pathname === item.href || (item.href !== "/" && pathname?.startsWith(item.href));
+              const prefixes = (item as any).activePrefixes as string[] | undefined;
+              const isActive = prefixes
+                ? prefixes.some((p) => pathname === p || pathname?.startsWith(p + "/"))
+                : pathname === item.href || (item.href !== "/" && pathname?.startsWith(item.href));
 
               return (
                 <Link

@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 const NAV_ITEMS = [
   { label: "People Registry", href: "/people", icon: Users, exact: false, matchPrefix: "/people/registry" },
   { label: "Internships", href: "/people/internships", icon: Briefcase, exact: false, matchPrefix: "/people/internships" },
+  { label: "Full-Time / Staff", href: "/hr", icon: Users, exact: true },
   { label: "Robotics Club", href: "/people/club", icon: Cpu, exact: false, matchPrefix: "/people/club" },
   { label: "Letters & Certificates", href: "/people/letters", icon: FileCheck2, exact: false, matchPrefix: "/people/letters" },
   { label: "Letterhead & Email", href: "/people/letterhead", icon: Stamp, exact: true },

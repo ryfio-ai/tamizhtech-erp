@@ -76,12 +76,12 @@ export function MobileMoreDrawer({ open, onOpenChange }: MobileMoreDrawerProps) 
         { label: "Follow-ups", href: "/followups", icon: CalendarClock, desc: "Pending calls & visits" },
         { label: "Projects", href: "/projects", icon: Briefcase, desc: "Active robotics work" },
         { label: "Expenses", href: "/finance", icon: Banknote, desc: "Operational expenses & ledger" },
-        { label: "HR & Team", href: "/hr", icon: Users, desc: "Staff directory & payroll" },
-        { label: "Job Applications", href: "/applications", icon: FileText, desc: "Candidate applications" },
-        { label: "Certificates", href: "/certificates", icon: Award, desc: "Student workshop certificates" },
-        ...(peopleEnabled
-          ? [{ label: "People & Learning", href: "/people", icon: GraduationCap, desc: "Registry, internships, TRC & courses" }]
-          : []),
+        {
+          label: "Students & Employees",
+          href: peopleEnabled ? "/people" : "/hr",
+          icon: GraduationCap,
+          desc: "Registry, internships, full-time staff, robotics club & letters",
+        },
       ],
     },
     {

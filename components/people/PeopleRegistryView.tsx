@@ -130,8 +130,8 @@ export function PeopleRegistryView() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="People & Learning Registry"
-        description={`Unified directory (${total} total) for employees, interns, students, trainers, working professionals, and TRC members.`}
+        title="Students & Employees"
+        description={`Unified directory (${total} total) for students, interns, full-time staff/employees, and Robotics Club members.`}
         actionLabel="Add Person"
         onAction={() => setAddOpen(true)}
         secondaryAction={

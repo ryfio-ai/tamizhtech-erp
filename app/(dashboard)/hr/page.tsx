@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Plus, Users, UserPlus, Briefcase, IndianRupee, Search } from "lucide-react";
 import { toast } from "sonner";
 import { LoadingSkeleton } from "@/components/shared/LoadingSkeleton";
+import { PeopleSubNav } from "@/components/people/PeopleSubNav";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { AddEmployeeModal } from "@/components/hr/AddEmployeeModal";
@@ -21,10 +23,23 @@ interface Employee {
 }
 
 export default function HRPage() {
+  const { data: session } = useSession();
+  const role = (session?.user as any)?.role;
+  const [peopleEnabled, setPeopleEnabled] = useState(false);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (role !== "SUPER_ADMIN") return;
+    fetch("/api/v2/people/status")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.enabled) setPeopleEnabled(true);
+      })
+      .catch(() => {});
+  }, [role]);
 
   const fetchEmployees = async () => {
     try {
@@ -57,10 +72,11 @@ export default function HRPage() {
 
   return (
     <div className="space-y-6">
+      {peopleEnabled && <PeopleSubNav />}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-navy">HR & Payroll</h1>
-          <p className="text-sm text-gray-500">Manage your workforce, attendance, and salaries.</p>
+          <h1 className="text-2xl font-bold text-navy">Full-Time Staff &amp; Payroll</h1>
+          <p className="text-sm text-gray-500">Manage full-time employees, designations, and salaries.</p>
         </div>
         <Button 
           onClick={() => setIsAddModalOpen(true)}

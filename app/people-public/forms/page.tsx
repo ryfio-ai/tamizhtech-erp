@@ -107,7 +107,7 @@ export default function PublicPeopleFormsPage() {
               Tamizh Tech Robotics Company — Coimbatore
             </h1>
             <p className="text-sm text-slate-600">
-              Course Enquiry &amp; Registration / பயிற்சி விசாரணை &amp; பதிவு படிவம்
+              Internship, Full-Time &amp; Club Registration / பயிற்சி மற்றும் வேலைவாய்ப்பு பதிவு படிவம்
             </p>
           </div>
           {qrDataUrl && (
@@ -131,7 +131,7 @@ export default function PublicPeopleFormsPage() {
             onClick={() => setFormType("COURSE_ENQUIRY")}
             className="w-full h-auto whitespace-normal py-2 text-center"
           >
-            Course Enquiry / பயிற்சி விசாரணை
+            Internship &amp; Career Enquiry / பயிற்சி &amp; வேலை விசாரணை
           </Button>
           <Button
             type="button"
@@ -139,7 +139,7 @@ export default function PublicPeopleFormsPage() {
             onClick={() => setFormType("COURSE_REGISTRATION")}
             className="w-full h-auto whitespace-normal py-2 text-center"
           >
-            Course Registration / பயிற்சி பதிவு
+            Internship &amp; Club Registration / பதிவு படிவம்
           </Button>
         </div>
 
@@ -316,8 +316,8 @@ export default function PublicPeopleFormsPage() {
               />
               <span>
                 I consent to Tamizh Tech Robotics Company collecting and processing my
-                contact and learning details for course communication and training
-                administration under the India DPDP Act 2023. / பயிற்சி தொடர்பு மற்றும்
+                contact and application details for internship, employment, and club
+                administration under the India DPDP Act 2023. / பயிற்சி, வேலைவாய்ப்பு மற்றும்
                 நிர்வாகத்திற்காக எனது விவரங்களைப் பயன்படுத்த சம்மதிக்கிறேன்.
               </span>
             </label>

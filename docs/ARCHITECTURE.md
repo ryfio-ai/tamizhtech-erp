@@ -30,7 +30,7 @@ flowchart TB
 
 ## 2. Tech Stack & Directory Layout
 
-- **Framework:** Next.js `14.2.3` (App Router, React 18, TypeScript, Tailwind CSS + Radix UI primitives, `@tanstack/react-query`, Recharts)
+- **Framework:** Next.js `14.2.35` (App Router, React 18, TypeScript, Tailwind CSS + Radix UI primitives, `@tanstack/react-query`, Recharts)
 - **Database:** MongoDB Atlas via `@prisma/client` (`prisma/schema.prisma`) and `mongodb` (`lib/mongodb.ts`)
 - **PDF Rendering:** `@react-pdf/renderer` for business documents (`BusinessDocumentPDFTemplate`, `DeliveryChallanPDFTemplate`, `CertificatePDFTemplate`) and `pngjs` + `fontkit` 300-DPI image-flattened AES-256 PDF engine (`lib/people/rasterPdfEngine.ts`) for People Letters & Certificates
 - **Key Source Directories:**
@@ -59,7 +59,7 @@ flowchart TB
 ## 4. Data Model & Money / Sequence Conventions
 
 1. **Hybrid Persistence (`Prisma + Native MongoDB`):**
-   - `prisma/schema.prisma` manages core relational-style Mongo models: `User`, `Client`, `Lead`, `Quotation`, `SalesOrder`, `Invoice`, `Payment`, `Expense`, `ChartOfAccount`, `JournalEntry`, `Product`, `StockLedgerEntry`, `ProductionRecord`, `BOM` items (`Vendor`, `PurchaseOrder`, `Project`, `Task`), `Employee` (`Attendance`, `LeaveRequest`, `Payroll`), `SystemSetting`, `BusinessSequence`, `AuditLog`, `InboundSubmission`, `SubmissionEvent`, `SubmissionAuditLog`, `PendingAttachment`.
+   - `prisma/schema.prisma` manages core relational-style Mongo models: `User`, `Client`, `Lead`, `Quotation`, `SalesOrder`, `Invoice`, `Payment`, `Expense`, `ChartOfAccount`, `JournalEntry`, `Product`, `StockLedgerEntry`, `ProductionRecord` (`ProductionItem`), `Vendor`, `PurchaseOrder` (`PurchaseOrderItem`), `Project`, `Task`, `Employee` (`Attendance`, `LeaveRequest`, `Payroll`), `SystemSetting`, `BusinessSequence`, `AuditLog`, `InboundSubmission`, `SubmissionEvent`, `SubmissionAuditLog`, `PendingAttachment`.
    - Native MongoDB collections extend without schema migrations for newer domain engines:
      - Finance snapshots: `fin2_document_issuer` (identity + payment snapshots frozen at issue/settlement)
      - Logistics / Procurement / Manufacturing: `DeliveryChallan`, `SalesOrderMeta`, `GoodsReceipt`, `PurchaseReturn`, `SupplierBill`, `SupplierPayment`, `ProcurementRequest`, `SupplierMeta`, `PurchaseOrderMeta`, `BOM`

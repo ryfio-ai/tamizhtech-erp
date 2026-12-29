@@ -19,6 +19,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       include: {
         client: true,
         items: true,
+        orders: {
+          where: { status: { not: "CANCELLED" } },
+          select: { id: true, orderNo: true, status: true },
+          take: 1,
+        },
       },
     });
 
@@ -31,6 +36,32 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         { success: false, error: `Cannot convert a ${quotation.status} quotation to an invoice` },
         { status: 400 }
       );
+    }
+
+    if (quotation.orders && quotation.orders.length > 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Quotation ${quotation.quotationNo} has already been converted to Sales Order ${quotation.orders[0].orderNo}.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    if (quotation.convertedToInvoiceId) {
+      const existingInvoice = await prisma.invoice.findUnique({
+        where: { id: quotation.convertedToInvoiceId },
+        select: { id: true, invoiceNo: true, status: true },
+      });
+      if (existingInvoice && existingInvoice.status !== "CANCELLED") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Quotation ${quotation.quotationNo} has already been converted to Invoice ${existingInvoice.invoiceNo}.`,
+          },
+          { status: 409 }
+        );
+      }
     }
 
     const targetStatus = status === "ISSUED" ? "ISSUED" : "DRAFT";

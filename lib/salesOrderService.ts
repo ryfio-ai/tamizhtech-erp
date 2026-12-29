@@ -259,6 +259,18 @@ export async function createSalesOrderFromQuotation(
     );
   }
 
+  if (quotation.convertedToInvoiceId) {
+    const existingInvoice = await prisma.invoice.findUnique({
+      where: { id: quotation.convertedToInvoiceId },
+      select: { id: true, invoiceNo: true, status: true },
+    });
+    if (existingInvoice && existingInvoice.status !== "CANCELLED") {
+      throw new Error(
+        `This quotation has already been converted to Invoice ${existingInvoice.invoiceNo}.`
+      );
+    }
+  }
+
   if (!quotation.items || quotation.items.length === 0) {
     throw new Error(`Quotation ${quotation.quotationNo} has no items to order.`);
   }

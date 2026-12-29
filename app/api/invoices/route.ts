@@ -130,6 +130,64 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Customer not found" }, { status: 404 });
     }
 
+    // Verify optional SalesOrder linkage & block double-invoicing
+    let linkedOrderId: string | null = null;
+    if (validated.orderId) {
+      const order = await prisma.salesOrder.findUnique({
+        where: { id: validated.orderId },
+        include: {
+          invoices: { select: { id: true, invoiceNo: true, status: true } },
+          quotation: { select: { id: true, quotationNo: true, convertedToInvoiceId: true } },
+        },
+      });
+      if (!order) {
+        return NextResponse.json({ success: false, error: "Sales Order not found" }, { status: 404 });
+      }
+      if (order.status === "CANCELLED") {
+        return NextResponse.json(
+          { success: false, error: `Cannot invoice a cancelled Sales Order (${order.orderNo}).` },
+          { status: 400 }
+        );
+      }
+
+      const activeOrderInv = order.invoices.find((i) => i.status !== "CANCELLED");
+      if (activeOrderInv) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Sales Order ${order.orderNo} is already billed under Invoice ${activeOrderInv.invoiceNo}.`,
+            existingInvoiceId: activeOrderInv.id,
+          },
+          { status: 409 }
+        );
+      }
+
+      if (order.quotation?.convertedToInvoiceId) {
+        const qInv = await prisma.invoice.findUnique({
+          where: { id: order.quotation.convertedToInvoiceId },
+          select: { id: true, invoiceNo: true, status: true, orderId: true },
+        });
+        if (qInv && qInv.status !== "CANCELLED") {
+          if (!qInv.orderId) {
+            await prisma.invoice.update({
+              where: { id: qInv.id },
+              data: { orderId: order.id },
+            });
+          }
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Sales Order ${order.orderNo} originates from Quotation ${order.quotation.quotationNo}, which is already billed under Invoice ${qInv.invoiceNo}.`,
+              existingInvoiceId: qInv.id,
+            },
+            { status: 409 }
+          );
+        }
+      }
+
+      linkedOrderId = order.id;
+    }
+
     // Exact paise item totals
     const processedItems = validated.items.map(item => {
       const qty = Math.max(1, Math.round(Number(item.qty) || 1));
@@ -180,6 +238,7 @@ export async function POST(req: NextRequest) {
           invoiceNo,
           clientId: client.id,
           clientName: client.name,
+          orderId: linkedOrderId,
           date: new Date(validated.date),
           dueDate: new Date(validated.dueDate),
           status: initialStatus,

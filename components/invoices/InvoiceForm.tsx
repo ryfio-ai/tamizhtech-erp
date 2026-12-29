@@ -18,11 +18,12 @@ interface InvoiceFormProps {
   onCancel: () => void;
   isLoading: boolean;
   preselectedClient?: string;
+  preselectedOrderId?: string;
   isEditing?: boolean;
   invoiceNo?: string;
 }
 
-export function InvoiceForm({ initialData, clients, onSubmit, onCancel, isLoading, preselectedClient, isEditing, invoiceNo }: InvoiceFormProps) {
+export function InvoiceForm({ initialData, clients, onSubmit, onCancel, isLoading, preselectedClient, preselectedOrderId, isEditing, invoiceNo }: InvoiceFormProps) {
   const [gstConfig, setGstConfig] = useState<{ registered: boolean; from: string; rate: number } | null>(null);
   const [submitMode, setSubmitMode] = useState<"DRAFT" | "ISSUED">(
     initialData?.status === "DRAFT" ? "DRAFT" : "ISSUED"
@@ -32,6 +33,7 @@ export function InvoiceForm({ initialData, clients, onSubmit, onCancel, isLoadin
     resolver: zodResolver(invoiceSchema),
     defaultValues: initialData || {
       clientId: preselectedClient || "",
+      orderId: preselectedOrderId || undefined,
       date: new Date().toISOString().split("T")[0],
       dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
       items: [{ description: "", qty: 1, unitPrice: 0, productId: "" }],

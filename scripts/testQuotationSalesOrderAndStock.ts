@@ -4,7 +4,13 @@ import crypto from "crypto";
 import { PrismaClient } from "@prisma/client";
 import sharedPrisma from "../lib/prisma";
 import clientPromise from "../lib/mongodb";
-import { createSalesOrderFromQuotation, fulfillOrder, reserveStockForOrder } from "../lib/salesOrderService";
+import {
+  createSalesOrderFromQuotation,
+  fulfillOrder,
+  getSalesOrderById,
+  linkExistingQuotationInvoicesToOrders,
+  reserveStockForOrder,
+} from "../lib/salesOrderService";
 import { createProductWithStock } from "../lib/stockService";
 
 const BASE = process.env.APP_URL || "http://localhost:3100";
@@ -224,6 +230,124 @@ async function main() {
       `Expected stock 7 (single deduction of 3 from 10), got ${afterIssue?.stockQuantity}`
     );
     console.log("[PASS] Part B: Reservation + Fulfillment + Invoice Issue deducts stock exactly once (10 -> 7).");
+
+    // ─── PART C: Existing Sales Order whose Quotation was ALREADY invoiced (TTRC-SO-2026-0026 pattern) ──
+    const q4Res = await fetch(`${BASE}/api/quotations`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        clientId: client.id,
+        validUntil: new Date(Date.now() + 7 * 86400_000).toISOString(),
+        items: [{ productId: product.id, description: product.name, qty: 1, unitPrice: 1000, taxRate: 18 }],
+      }),
+    });
+    const q4Json = await q4Res.json();
+    const q4Id = q4Json.quotation.id as string;
+    createdQuotationIds.push(q4Id);
+
+    // Create Sales Order FIRST (simulating legacy pre-fix SO + Invoice both on same quotation)
+    const so4 = await createSalesOrderFromQuotation(q4Id, { userId: admin.userId });
+    assert(so4, "Expected SO4 creation");
+    createdOrderIds.push(so4.id);
+
+    // Create unlinked invoice & point quotation.convertedToInvoiceId to it (like TTRC-SO-2026-0026)
+    const inv4 = await prisma.invoice.create({
+      data: {
+        invoiceNo: `DRAFT-QA-SO4-${uniq}`,
+        clientId: client.id,
+        clientName: client.name,
+        status: "ISSUED",
+        issuedAt: new Date(),
+        date: new Date(),
+        dueDate: new Date(Date.now() + 7 * 86400_000),
+        subtotal: 100000,
+        gstPercent: 18,
+        gstAmount: 18000,
+        discountAmount: 0,
+        total: 118000,
+        paidAmount: 0,
+        balance: 118000,
+        items: { create: [{ productId: product.id, description: product.name, qty: 1, unitPrice: 100000, amount: 100000 }] },
+      },
+    });
+    createdInvoiceIds.push(inv4.id);
+    await prisma.quotation.update({ where: { id: q4Id }, data: { convertedToInvoiceId: inv4.id } });
+
+    // getSalesOrderById must already surface the unlinked quotation invoice
+    const so4Detail = await getSalesOrderById(so4.id);
+    assert(
+      so4Detail?.invoices.some((i) => i.id === inv4.id),
+      "getSalesOrderById must surface source quotation invoice before linking"
+    );
+
+    // Attempting to invoice SO4 via POST /api/invoices must return 409 AND auto-link inv4.orderId = so4.id
+    const dupOrderInvRes = await fetch(`${BASE}/api/invoices`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        clientId: client.id,
+        orderId: so4.id,
+        status: "DRAFT",
+        date: new Date().toISOString(),
+        dueDate: new Date(Date.now() + 7 * 86400_000).toISOString(),
+        gstPercent: 18,
+        items: [{ productId: product.id, description: product.name, qty: 1, unitPrice: 1000 }],
+      }),
+    });
+    const dupOrderInvJson = await dupOrderInvRes.json();
+    if (dupOrderInvJson?.data?.id) createdInvoiceIds.push(dupOrderInvJson.data.id);
+    assert.strictEqual(dupOrderInvRes.status, 409, `Expected 409 blocking SO re-invoice, got ${dupOrderInvRes.status}`);
+
+    const inv4Linked = await prisma.invoice.findUnique({ where: { id: inv4.id } });
+    assert.strictEqual(inv4Linked?.orderId, so4.id, "Existing quotation invoice must be linked to SO4");
+
+    // Batch linker works cleanly & idempotently
+    const inv5 = await prisma.invoice.create({
+      data: {
+        invoiceNo: `DRAFT-QA-SO3-${uniq}`,
+        clientId: client.id,
+        clientName: client.name,
+        status: "DRAFT",
+        date: new Date(),
+        dueDate: new Date(Date.now() + 7 * 86400_000),
+        subtotal: 300000,
+        gstPercent: 18,
+        gstAmount: 54000,
+        discountAmount: 0,
+        total: 354000,
+        paidAmount: 0,
+        balance: 354000,
+        items: { create: [{ productId: product.id, description: product.name, qty: 3, unitPrice: 100000, amount: 300000 }] },
+      },
+    });
+    createdInvoiceIds.push(inv5.id);
+    await prisma.quotation.update({ where: { id: q3Id }, data: { convertedToInvoiceId: inv5.id } });
+
+    const linkRun1 = await linkExistingQuotationInvoicesToOrders({ orderId: so3.id });
+    assert.strictEqual(linkRun1.linkedCount, 1, "Expected batch linker to link inv5 to so3");
+    const linkRun2 = await linkExistingQuotationInvoicesToOrders({ orderId: so3.id });
+    assert.strictEqual(linkRun2.linkedCount, 0, "Expected batch linker to be idempotent");
+
+    // Cancelled invoice allows re-invoicing the order
+    await prisma.invoice.update({ where: { id: inv4.id }, data: { status: "CANCELLED", balance: 0 } });
+    const reinvRes = await fetch(`${BASE}/api/invoices`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        clientId: client.id,
+        orderId: so4.id,
+        status: "DRAFT",
+        date: new Date().toISOString(),
+        dueDate: new Date(Date.now() + 7 * 86400_000).toISOString(),
+        gstPercent: 18,
+        items: [{ productId: product.id, description: product.name, qty: 1, unitPrice: 1000 }],
+      }),
+    });
+    const reinvJson = await reinvRes.json();
+    assert.strictEqual(reinvRes.status, 201, `Expected 201 after prior invoice cancelled, got ${reinvRes.status}`);
+    createdInvoiceIds.push(reinvJson.data.id);
+    assert.strictEqual(reinvJson.data.orderId, so4.id);
+    console.log("[PASS] Part C: Sales Order linked to already-invoiced Quotation is blocked (409) & auto-linked.");
   } finally {
     await prisma.stockLedgerEntry.deleteMany({ where: { productId: { in: createdProductIds } } }).catch(() => {});
     await prisma.invoiceItem.deleteMany({ where: { invoiceId: { in: createdInvoiceIds } } }).catch(() => {});

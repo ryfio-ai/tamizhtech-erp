@@ -623,19 +623,27 @@ export function SalesOrderDetailView({
       )}
 
       {/* Tab 3: Finance & Invoices */}
-      {activeTab === "finance" && (
+      {activeTab === "finance" && (() => {
+        const activeInvoices = (order.invoices || []).filter((i: any) => i.status !== "CANCELLED");
+        return (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-slate-900 flex items-center space-x-2">
               <FileText className="w-4 h-4 text-emerald-600" />
               <span>Linked Invoices</span>
             </h3>
-            <Link href={`/invoices`}>
-              <Button size="sm" variant="outline" className="text-xs h-7">
-                <Plus className="w-3 h-3 mr-1" />
-                Issue New Bill
-              </Button>
-            </Link>
+            {activeInvoices.length > 0 ? (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                Already Invoiced ({activeInvoices[0].invoiceNo})
+              </span>
+            ) : !isCancelled ? (
+              <Link href={`/invoices/new?client=${order.clientId}&orderId=${order.id}`}>
+                <Button size="sm" variant="outline" className="text-xs h-7">
+                  <Plus className="w-3 h-3 mr-1" />
+                  Issue New Bill
+                </Button>
+              </Link>
+            ) : null}
           </div>
 
           {order.invoices?.length === 0 ? (
@@ -687,7 +695,8 @@ export function SalesOrderDetailView({
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* Tab 4: Traceability Timeline */}
       {activeTab === "timeline" && (

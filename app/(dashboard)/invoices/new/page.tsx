@@ -12,6 +12,7 @@ function NewInvoiceContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const preselectedClient = searchParams.get('client') || undefined;
+  const preselectedOrderId = searchParams.get('orderId') || undefined;
 
   const { createInvoice } = useInvoices();
   const { clients, fetchClients, loading: clientsLoading } = useClients();
@@ -64,6 +65,7 @@ function NewInvoiceContent() {
           onCancel={() => router.back()} 
           isLoading={saving}
           preselectedClient={preselectedClient}
+          preselectedOrderId={preselectedOrderId}
         />
       )}
     </div>

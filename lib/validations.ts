@@ -49,6 +49,7 @@ export const lineItemSchema = z.object({
 
 export const invoiceSchema = z.object({
   clientId: z.string().min(1, "Client is required"),
+  orderId: z.string().optional(),
   date: z.union([z.date(), z.string()]).default(() => new Date()),
   dueDate: z.union([z.date(), z.string()]),
   items: z.array(lineItemSchema).min(1, "At least one item is required"),
@@ -103,18 +104,49 @@ export const applicationSchema = z.object({
 });
 
 // ─── HR Validations ──────────────────────────────────────────
+export const staffSalarySchema = z.object({
+  compensationType: z.enum(["MONTHLY_SALARY", "MONTHLY_STIPEND", "UNPAID"]).optional(),
+  basicSalary: z.coerce.number().min(0).optional(),
+  hra: z.coerce.number().min(0).optional(),
+  allowances: z.coerce.number().min(0).optional(),
+  deductions: z.coerce.number().min(0).optional(),
+  bankName: z.string().optional(),
+  accountNo: z.string().optional(),
+  ifscCode: z.string().optional(),
+  upiId: z.string().optional(),
+  panNo: z.string().optional(),
+});
+
 export const employeeSchema = z.object({
   firstName: z.string().min(2, "First name is required"),
   lastName: z.string().min(1, "Last name is required"),
+  staffType: z.enum(["FULL_TIME", "INTERN"]).default("FULL_TIME"),
   designation: z.string().min(2, "Designation is required"),
   department: z.string().min(2, "Department is required"),
   status: z.string().default("ACTIVE"),
   userId: z.string().optional(),
-  // For dual creation
-  email: z.string().email("Valid email required for ERP access").optional(),
-  password: z.string().min(6, "Password must be at least 6 characters").optional(),
+  phone: z.string().optional(),
+  dob: z.string().optional(),
+  gender: z.string().optional(),
+  address: z.string().optional(),
+  joiningDate: z.string().optional(),
+  endDate: z.string().optional(),
+  workMode: z.string().optional(),
+  reportingManager: z.string().optional(),
+  educationOrCollege: z.string().optional(),
+  skills: z.string().optional(),
+  notes: z.string().optional(),
+  emergencyContactName: z.string().optional(),
+  emergencyContactPhone: z.string().optional(),
+  linkedPersonId: z.string().optional(),
+  salary: staffSalarySchema.optional(),
+  // For optional ERP login access
+  email: z.union([z.string().email("Valid email required"), z.literal("")]).optional(),
+  password: z.union([z.string().min(6, "Password must be at least 6 characters"), z.literal("")]).optional(),
   role: z.string().optional(),
 });
+
+export const employeeUpdateSchema = employeeSchema.partial();
 
 // ─── Inventory Validations ──────────────────────────────────
 export const productSchema = z.object({

@@ -965,6 +965,18 @@ export async function getSalesOrderById(orderId: string) {
     };
   });
 
+  // Include source quotation's converted invoice if it exists and is not yet linked on orderId
+  const combinedInvoices = [...order.invoices];
+  if (order.quotation?.convertedToInvoiceId) {
+    const qInvId = order.quotation.convertedToInvoiceId;
+    if (!combinedInvoices.some((inv) => inv.id === qInvId)) {
+      const qInv = await prisma.invoice.findUnique({ where: { id: qInvId } });
+      if (qInv && (!qInv.orderId || qInv.orderId === order.id)) {
+        combinedInvoices.unshift(qInv);
+      }
+    }
+  }
+
   const fulfillmentProgress =
     totalOrderedQty > 0
       ? Math.min(100, Math.round((totalFulfilledQty / totalOrderedQty) * 100))
@@ -972,6 +984,7 @@ export async function getSalesOrderById(orderId: string) {
 
   return {
     ...order,
+    invoices: combinedInvoices,
     items: itemsWithMetrics,
     deliveryDate: meta?.deliveryDate || null,
     paymentTerms: meta?.paymentTerms || null,
@@ -1164,8 +1177,22 @@ export async function getOrderTraceabilityTimeline(orderId: string) {
     });
   }
 
-  // 5. Invoices & Payments
-  for (const inv of order.invoices) {
+  // 5. Invoices & Payments (include source quotation's converted invoice if unlinked)
+  const timelineInvoices = [...order.invoices];
+  if (order.quotation?.convertedToInvoiceId) {
+    const qInvId = order.quotation.convertedToInvoiceId;
+    if (!timelineInvoices.some((inv) => inv.id === qInvId)) {
+      const qInv = await prisma.invoice.findUnique({
+        where: { id: qInvId },
+        include: { payments: true },
+      });
+      if (qInv && (!qInv.orderId || qInv.orderId === order.id)) {
+        timelineInvoices.unshift(qInv);
+      }
+    }
+  }
+
+  for (const inv of timelineInvoices) {
     timeline.push({
       step: "INVOICE",
       title: `Invoice ${inv.invoiceNo}`,
@@ -1193,4 +1220,75 @@ export async function getOrderTraceabilityTimeline(orderId: string) {
   timeline.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
   return timeline;
+}
+
+/**
+ * Links existing unlinked invoices (created via quotation conversion) to their sibling active SalesOrder.
+ * Prevents double invoicing of historical dual-converted quotations such as TTRC-SO-2026-0026.
+ */
+export async function linkExistingQuotationInvoicesToOrders(options?: {
+  orderId?: string;
+  dryRun?: boolean;
+}) {
+  const dryRun = Boolean(options?.dryRun);
+  const where: any = {
+    quotationId: { not: null },
+    status: { not: "CANCELLED" },
+  };
+  if (options?.orderId) where.id = options.orderId;
+
+  const orders = await prisma.salesOrder.findMany({
+    where,
+    include: {
+      quotation: {
+        select: { id: true, quotationNo: true, convertedToInvoiceId: true },
+      },
+      invoices: {
+        select: { id: true, invoiceNo: true, status: true },
+      },
+    },
+  });
+
+  const links: Array<{
+    orderId: string;
+    orderNo: string;
+    quotationNo: string;
+    invoiceId: string;
+    invoiceNo: string;
+  }> = [];
+
+  for (const ord of orders) {
+    const invId = ord.quotation?.convertedToInvoiceId;
+    if (!invId) continue;
+    if (ord.invoices.some((i) => i.id === invId)) continue;
+
+    const inv = await prisma.invoice.findUnique({
+      where: { id: invId },
+      select: { id: true, invoiceNo: true, orderId: true, status: true },
+    });
+    if (!inv || inv.status === "CANCELLED") continue;
+    if (inv.orderId && inv.orderId !== ord.id) continue;
+
+    if (!dryRun) {
+      await prisma.invoice.update({
+        where: { id: inv.id },
+        data: { orderId: ord.id },
+      });
+    }
+
+    links.push({
+      orderId: ord.id,
+      orderNo: ord.orderNo,
+      quotationNo: ord.quotation?.quotationNo || "",
+      invoiceId: inv.id,
+      invoiceNo: inv.invoiceNo,
+    });
+  }
+
+  return {
+    scannedOrders: orders.length,
+    linkedCount: links.length,
+    dryRun,
+    links,
+  };
 }

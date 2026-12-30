@@ -38,40 +38,43 @@ export function ResponsiveDrawer({
         {/* Content Container */}
         <DialogPrimitive.Content
           className={cn(
-            "fixed z-50 bg-white shadow-2xl transition-all duration-200 focus:outline-none flex flex-col",
-            // Mobile: Full-screen bottom sheet with safe padding
-            "inset-x-0 bottom-0 top-12 rounded-t-2xl md:top-auto md:bottom-auto md:inset-x-auto",
-            // Desktop: Centered modal with fixed max width
+            "fixed z-50 bg-card text-card-foreground border-border shadow-2xl transition-all duration-200 focus:outline-none flex flex-col",
+            // Mobile (< 768px): Full-screen sheet
+            "inset-0 rounded-none md:inset-auto md:border",
+            // Desktop (>= 768px): Centered modal with fixed max width
             "md:left-[50%] md:top-[50%] md:translate-x-[-50%] md:translate-y-[-50%] md:w-full md:max-w-xl md:max-h-[90vh] md:rounded-xl",
             className
           )}
         >
           {/* Header */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0 bg-white rounded-t-2xl md:rounded-t-xl">
-            <div>
-              <DialogPrimitive.Title className="text-lg font-bold text-ink-primary tracking-tight">
+          <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-border shrink-0 bg-card md:rounded-t-xl">
+            <div className="min-w-0 pr-2">
+              <DialogPrimitive.Title className="text-lg font-bold text-foreground tracking-tight truncate">
                 {title}
               </DialogPrimitive.Title>
               {description && (
-                <DialogPrimitive.Description className="text-xs text-ink-secondary mt-0.5">
+                <DialogPrimitive.Description className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
                   {description}
                 </DialogPrimitive.Description>
               )}
             </div>
-            <DialogPrimitive.Close className="p-2 -mr-2 text-ink-muted hover:text-ink-primary hover:bg-surface rounded-full transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center">
+            <DialogPrimitive.Close
+              aria-label="Close"
+              className="p-2 -mr-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-full transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
+            >
               <X className="w-5 h-5" />
               <span className="sr-only">Close</span>
             </DialogPrimitive.Close>
           </div>
 
           {/* Scrollable Body */}
-          <div className="flex-1 overflow-y-auto px-6 py-5 overscroll-contain">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 overscroll-contain">
             {children}
           </div>
 
           {/* Optional Footer */}
           {footer && (
-            <div className="px-6 py-4 border-t border-border bg-surface shrink-0 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pb-safe">
+            <div className="px-4 sm:px-6 py-4 border-t border-border bg-muted/40 shrink-0 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pb-safe">
               {footer}
             </div>
           )}

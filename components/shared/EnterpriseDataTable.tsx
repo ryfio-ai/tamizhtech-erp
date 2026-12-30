@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useRef } from "react";
+import Papa from "papaparse";
 import {
   useReactTable,
   getCoreRowModel,
@@ -22,9 +23,12 @@ import {
   SlidersHorizontal,
   ArrowUpDown,
   Download,
+  AlertTriangle,
+  RefreshCw,
 } from "lucide-react";
 import { EmptyState } from "./EmptyState";
 import { LoadingSkeleton } from "./LoadingSkeleton";
+import type { TableFilterConfig } from "./DataTable";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -36,6 +40,9 @@ export interface EnterpriseDataTableProps<TData> {
   searchPlaceholder?: string;
   globalFilterColumn?: string;
   loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+  filters?: TableFilterConfig[];
   onView?: (item: TData) => void;
   emptyTitle?: string;
   emptyDesc?: string;
@@ -47,6 +54,8 @@ export interface EnterpriseDataTableProps<TData> {
   maxVirtualHeight?: number;
   pageSize?: number;
   onExportCsv?: () => void;
+  exportFileName?: string;
+  toolbarExtra?: React.ReactNode;
   className?: string;
   tableClassName?: string;
 }
@@ -56,6 +65,9 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
   columns,
   searchPlaceholder = "Search records...",
   loading = false,
+  error = null,
+  onRetry,
+  filters,
   onView,
   emptyTitle = "No records found",
   emptyDesc = "There is no information to display yet.",
@@ -67,16 +79,29 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
   maxVirtualHeight = 520,
   pageSize = 15,
   onExportCsv,
+  exportFileName,
+  toolbarExtra,
   className,
   tableClassName,
 }: EnterpriseDataTableProps<TData>) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
+  const [activeFilters, setActiveFilters] = useState<Record<string, string>>({});
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [showVisibilityMenu, setShowVisibilityMenu] = useState(false);
 
+  const filteredData = useMemo(() => {
+    if (!filters || Object.keys(activeFilters).length === 0) return data;
+    return data.filter((item) =>
+      Object.entries(activeFilters).every(([key, val]) => {
+        if (!val || val === "ALL") return true;
+        return String(item[key] ?? "") === val;
+      })
+    );
+  }, [data, filters, activeFilters]);
+
   const table = useReactTable({
-    data,
+    data: filteredData,
     columns,
     state: {
       sorting,
@@ -92,13 +117,14 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
     getPaginationRowModel: enableVirtualization ? undefined : getPaginationRowModel(),
     initialState: {
       pagination: {
-        pageSize: pageSize,
+        pageSize,
       },
     },
   });
 
   const parentRef = useRef<HTMLDivElement>(null);
   const rows = table.getRowModel().rows;
+  const totalFilteredCount = table.getFilteredRowModel().rows.length;
 
   const rowVirtualizer = useVirtualizer({
     count: rows.length,
@@ -112,6 +138,26 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
     return <LoadingSkeleton type="table" />;
   }
 
+  if (error) {
+    return (
+      <div className="bg-card border border-red-500/30 rounded-xl p-6 text-center space-y-3">
+        <div className="w-11 h-11 rounded-full bg-red-500/10 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
+          <AlertTriangle className="w-5 h-5" />
+        </div>
+        <div>
+          <p className="text-sm font-semibold text-foreground">Unable to load records</p>
+          <p className="text-xs text-muted-foreground mt-1">{error}</p>
+        </div>
+        {onRetry && (
+          <Button variant="outline" size="sm" onClick={onRetry} className="min-h-[44px]">
+            <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+            Retry
+          </Button>
+        )}
+      </div>
+    );
+  }
+
   if (data.length === 0 && !globalFilter) {
     return (
       <EmptyState
@@ -123,48 +169,98 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
     );
   }
 
+  const handleExport = () => {
+    if (onExportCsv) {
+      onExportCsv();
+      return;
+    }
+    const exportCols = table.getAllLeafColumns().filter((col) => col.id !== "actions" && col.getIsVisible());
+    const records = table.getFilteredRowModel().rows.map((r) => {
+      const obj: Record<string, any> = {};
+      for (const col of exportCols) {
+        const header = typeof col.columnDef.header === "string" ? col.columnDef.header : col.id;
+        obj[header] = r.original[col.id] ?? "";
+      }
+      return obj;
+    });
+    const csv = Papa.unparse(records);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `${exportFileName || "erp-records"}-${new Date().toISOString().split("T")[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className={cn("space-y-4 w-full", className)}>
       {/* Controls Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-ink-secondary absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={globalFilter ?? ""}
-            onChange={(e) => setGlobalFilter(e.target.value)}
-            placeholder={searchPlaceholder}
-            className="w-full h-10 pl-10 pr-4 text-sm bg-white border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-colors placeholder:text-slate-400"
-          />
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={globalFilter ?? ""}
+              onChange={(e) => setGlobalFilter(e.target.value)}
+              placeholder={searchPlaceholder}
+              className="w-full min-h-[44px] h-11 pl-10 pr-4 text-sm bg-card text-foreground border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition-colors placeholder:text-muted-foreground"
+            />
+          </div>
+
+          {filters &&
+            filters.map((f) => (
+              <select
+                key={f.key}
+                aria-label={f.label}
+                value={activeFilters[f.key] || "ALL"}
+                onChange={(e) =>
+                  setActiveFilters((prev) => ({
+                    ...prev,
+                    [f.key]: e.target.value,
+                  }))
+                }
+                className="min-h-[44px] h-11 px-3 text-xs sm:text-sm bg-card text-foreground border border-border rounded-xl focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+              >
+                <option value="ALL">All {f.label}</option>
+                {f.options.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            ))}
         </div>
 
-        <div className="flex items-center gap-2 justify-end">
-          {onExportCsv && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onExportCsv}
-              className="h-10 text-xs font-medium text-slate-700 hover:text-slate-900 border-border"
-            >
-              <Download className="w-3.5 h-3.5 mr-1.5 text-slate-500" />
-              Export
-            </Button>
-          )}
+        <div className="flex items-center gap-2 justify-end flex-wrap">
+          {toolbarExtra}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExport}
+            className="min-h-[44px] h-11 px-3.5 text-xs font-medium"
+          >
+            <Download className="w-3.5 h-3.5 mr-1.5 text-muted-foreground" />
+            Export CSV
+          </Button>
 
           <div className="relative">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setShowVisibilityMenu(!showVisibilityMenu)}
-              className="h-10 text-xs font-medium text-slate-700 hover:text-slate-900 border-border"
+              className="min-h-[44px] h-11 px-3.5 text-xs font-medium"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 mr-1.5 text-slate-500" />
+              <SlidersHorizontal className="w-3.5 h-3.5 mr-1.5 text-muted-foreground" />
               Columns
             </Button>
 
             {showVisibilityMenu && (
-              <div className="absolute right-0 mt-2 w-48 bg-white border border-border rounded-lg shadow-lg z-20 py-2 p-3 space-y-1.5">
-                <div className="text-xs font-semibold text-slate-500 pb-1 border-b border-border">
+              <div className="absolute right-0 mt-2 w-52 bg-card text-card-foreground border border-border rounded-xl shadow-lg z-20 py-2 p-3 space-y-1.5">
+                <div className="text-xs font-semibold text-muted-foreground pb-1 border-b border-border">
                   Toggle Columns
                 </div>
                 {table
@@ -173,23 +269,27 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
                   .map((column) => (
                     <label
                       key={column.id}
-                      className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer hover:bg-slate-50 p-1 rounded"
+                      className="flex items-center gap-2 text-xs text-foreground cursor-pointer hover:bg-muted p-1.5 rounded-md min-h-[36px]"
                     >
                       <input
                         type="checkbox"
                         checked={column.getIsVisible()}
                         onChange={column.getToggleVisibilityHandler()}
-                        className="rounded border-slate-300 text-brand focus:ring-brand h-3.5 w-3.5"
+                        className="rounded border-border text-brand focus:ring-brand h-4 w-4"
                       />
-                      <span className="capitalize">{column.id}</span>
+                      <span className="capitalize">
+                        {typeof column.columnDef.header === "string"
+                          ? column.columnDef.header
+                          : column.id}
+                      </span>
                     </label>
                   ))}
               </div>
             )}
           </div>
 
-          <div className="text-xs text-ink-secondary pl-2 hidden sm:block">
-            Showing <strong className="text-ink-primary">{rows.length}</strong> records
+          <div className="text-xs text-muted-foreground pl-1 hidden sm:block">
+            Showing <strong className="text-foreground">{totalFilteredCount}</strong> records
           </div>
         </div>
       </div>
@@ -197,7 +297,7 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
       {/* MOBILE VIEW (< 768px): Touch-Friendly Record Cards */}
       <div className="md:hidden space-y-3">
         {rows.length === 0 ? (
-          <div className="bg-white border border-border rounded-xl p-8 text-center text-sm text-slate-500">
+          <div className="bg-card border border-border rounded-xl p-8 text-center text-sm text-muted-foreground">
             No matching records found.
           </div>
         ) : (
@@ -212,16 +312,18 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
                 key={item.id || idx}
                 onClick={() => onView && onView(item)}
                 className={cn(
-                  "bg-white border border-border rounded-xl p-4 shadow-sm space-y-2.5 active:bg-surface transition-colors",
+                  "bg-card border border-border rounded-xl p-4 shadow-xs space-y-2.5 active:bg-muted/60 transition-colors",
                   onView && "cursor-pointer"
                 )}
               >
                 {row.getVisibleCells().slice(0, 4).map((cell) => (
-                  <div key={cell.id} className="flex justify-between items-center text-sm">
-                    <span className="text-xs text-ink-secondary uppercase tracking-wider">
-                      {cell.column.id}
+                  <div key={cell.id} className="flex justify-between items-center gap-3 text-sm">
+                    <span className="text-xs text-muted-foreground uppercase tracking-wider shrink-0">
+                      {typeof cell.column.columnDef.header === "string"
+                        ? cell.column.columnDef.header
+                        : cell.column.id}
                     </span>
-                    <span className="font-medium text-ink-primary text-right">
+                    <span className="font-medium text-foreground text-right truncate">
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </span>
                   </div>
@@ -232,16 +334,16 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
         )}
       </div>
 
-      {/* DESKTOP VIEW (>= 768px): TanStack Table with optional TanStack Virtual */}
-      <div className="hidden md:block bg-white border border-border rounded-xl shadow-sm overflow-hidden">
+      {/* DESKTOP VIEW (>= 768px): TanStack Table */}
+      <div className="hidden md:block bg-card border border-border rounded-xl shadow-xs overflow-hidden">
         {enableVirtualization ? (
           <div
             ref={parentRef}
             style={{ height: `${maxVirtualHeight}px`, overflow: "auto" }}
             className="w-full relative"
           >
-            <table className={cn("w-full text-left border-collapse text-sm", tableClassName || "min-w-[1000px]")}>
-              <thead className="sticky top-0 z-10 bg-surface border-b border-border text-xs font-semibold text-ink-secondary uppercase tracking-wider">
+            <table className={cn("w-full text-left border-collapse text-sm", tableClassName || "min-w-[900px]")}>
+              <thead className="sticky top-0 z-10 bg-muted/60 border-b border-border text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id}>
                     {headerGroup.headers.map((header) => (
@@ -250,7 +352,7 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
                         onClick={header.column.getToggleSortingHandler()}
                         className={cn(
                           "px-4 py-3.5 select-none",
-                          header.column.getCanSort() && "cursor-pointer hover:text-ink-primary"
+                          header.column.getCanSort() && "cursor-pointer hover:text-foreground"
                         )}
                       >
                         <div className="flex items-center gap-1.5">
@@ -262,7 +364,7 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
                               ) : header.column.getIsSorted() === "desc" ? (
                                 <ChevronDown className="w-3.5 h-3.5 text-brand" />
                               ) : (
-                                <ArrowUpDown className="w-3 h-3 text-slate-300 opacity-60" />
+                                <ArrowUpDown className="w-3 h-3 text-muted-foreground/60" />
                               )}
                             </span>
                           )}
@@ -275,7 +377,7 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
               <tbody>
                 {rows.length === 0 ? (
                   <tr>
-                    <td colSpan={columns.length} className="px-4 py-8 text-center text-slate-500">
+                    <td colSpan={columns.length} className="px-4 py-8 text-center text-muted-foreground">
                       No matching records found.
                     </td>
                   </tr>
@@ -291,12 +393,12 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
                           key={row.id}
                           onClick={() => onView && onView(row.original)}
                           className={cn(
-                            "hover:bg-surface/70 transition-colors border-b border-border/60",
+                            "hover:bg-muted/50 transition-colors border-b border-border/60",
                             onView && "cursor-pointer"
                           )}
                         >
                           {row.getVisibleCells().map((cell) => (
-                            <td key={cell.id} className="px-4 py-3 text-ink-primary align-middle">
+                            <td key={cell.id} className="px-4 py-3 text-foreground align-middle">
                               {flexRender(cell.column.columnDef.cell, cell.getContext())}
                             </td>
                           ))}
@@ -320,8 +422,8 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
           </div>
         ) : (
           <div className="w-full overflow-x-auto">
-            <table className={cn("w-full text-left border-collapse text-sm", tableClassName || "min-w-[1000px]")}>
-              <thead className="bg-surface border-b border-border text-xs font-semibold text-ink-secondary uppercase tracking-wider">
+            <table className={cn("w-full text-left border-collapse text-sm", tableClassName || "min-w-[900px]")}>
+              <thead className="bg-muted/60 border-b border-border text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id}>
                     {headerGroup.headers.map((header) => (
@@ -330,7 +432,7 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
                         onClick={header.column.getToggleSortingHandler()}
                         className={cn(
                           "px-4 py-3.5 select-none",
-                          header.column.getCanSort() && "cursor-pointer hover:text-ink-primary"
+                          header.column.getCanSort() && "cursor-pointer hover:text-foreground"
                         )}
                       >
                         <div className="flex items-center gap-1.5">
@@ -342,7 +444,7 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
                               ) : header.column.getIsSorted() === "desc" ? (
                                 <ChevronDown className="w-3.5 h-3.5 text-brand" />
                               ) : (
-                                <ArrowUpDown className="w-3 h-3 text-slate-300 opacity-60" />
+                                <ArrowUpDown className="w-3 h-3 text-muted-foreground/60" />
                               )}
                             </span>
                           )}
@@ -353,24 +455,24 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
                 ))}
               </thead>
               <tbody className="divide-y divide-border">
-                {table.getRowModel().rows.length === 0 ? (
+                {rows.length === 0 ? (
                   <tr>
-                    <td colSpan={columns.length} className="px-4 py-8 text-center text-slate-500">
+                    <td colSpan={columns.length} className="px-4 py-8 text-center text-muted-foreground">
                       No matching records found.
                     </td>
                   </tr>
                 ) : (
-                  table.getRowModel().rows.map((row) => (
+                  rows.map((row) => (
                     <tr
                       key={row.id}
                       onClick={() => onView && onView(row.original)}
                       className={cn(
-                        "hover:bg-surface/70 transition-colors",
+                        "hover:bg-muted/50 transition-colors",
                         onView && "cursor-pointer"
                       )}
                     >
                       {row.getVisibleCells().map((cell) => (
-                        <td key={cell.id} className="px-4 py-3.5 text-ink-primary align-middle">
+                        <td key={cell.id} className="px-4 py-3.5 text-foreground align-middle">
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </td>
                       ))}
@@ -383,24 +485,25 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
         )}
       </div>
 
-      {/* Pagination Footer (when not virtualized) */}
+      {/* Pagination Footer */}
       {!enableVirtualization && table.getPageCount() > 1 && (
         <div className="flex items-center justify-between pt-2 px-1">
-          <p className="text-xs text-ink-secondary">
+          <p className="text-xs text-muted-foreground">
             Page{" "}
-            <strong className="text-ink-primary">
+            <strong className="text-foreground">
               {table.getState().pagination.pageIndex + 1}
             </strong>{" "}
-            of <strong className="text-ink-primary">{table.getPageCount()}</strong>
+            of <strong className="text-foreground">{table.getPageCount()}</strong>
           </p>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <Button
               variant="outline"
               size="sm"
               onClick={() => table.previousPage()}
               disabled={!table.getCanPreviousPage()}
-              className="h-9 w-9 p-0 min-h-[36px] min-w-[36px]"
+              aria-label="Previous page"
+              className="min-h-[44px] min-w-[44px] p-0"
             >
               <ChevronLeft className="w-4 h-4" />
             </Button>
@@ -409,7 +512,8 @@ export function EnterpriseDataTable<TData extends Record<string, any>>({
               size="sm"
               onClick={() => table.nextPage()}
               disabled={!table.getCanNextPage()}
-              className="h-9 w-9 p-0 min-h-[36px] min-w-[36px]"
+              aria-label="Next page"
+              className="min-h-[44px] min-w-[44px] p-0"
             >
               <ChevronRight className="w-4 h-4" />
             </Button>

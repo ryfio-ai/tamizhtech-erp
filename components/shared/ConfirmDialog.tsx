@@ -31,15 +31,15 @@ export function ConfirmDialog({
             {description}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={loading}>Cancel</AlertDialogCancel>
+        <AlertDialogFooter className="gap-2">
+          <AlertDialogCancel disabled={loading} className="min-h-[44px]">Cancel</AlertDialogCancel>
           <AlertDialogAction 
             onClick={(e) => {
               e.preventDefault();
               onConfirm();
             }}
             disabled={loading}
-            className={destructive ? "bg-red-600 hover:bg-red-700 text-white" : "bg-brand hover:bg-brand-dark"}
+            className={`min-h-[44px] ${destructive ? "bg-red-600 hover:bg-red-700 text-white" : "bg-brand hover:bg-brand-dark text-white"}`}
           >
             {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
             {loading ? "Processing..." : "Confirm"}

@@ -976,35 +976,35 @@ function drawHeaderAndBackground(
     headerBottomY = Math.max(headerBottomY, 88 + res.drawnH);
   }
 
-  const rightX = marginL + logoPx + 50;
+  const rightX = marginL + logoPx + 46;
   const rightMaxW = contentW - (rightX - marginL);
-  let titlePx = 84;
+  let titlePx = 112;
   while (titlePx > 56 && canvas.measureText(company.companyNameHeader, titlePx, true) > rightMaxW) {
     titlePx -= 2;
   }
-  canvas.drawText(company.companyNameHeader, rightX, 162, titlePx, COL_DARK, true);
-  canvas.drawText(`CIN: ${company.cin}`, rightX, 224, 39, headerMetaColor, false);
+  canvas.drawText(company.companyNameHeader, rightX, 168, titlePx, COL_DARK, true);
+  canvas.drawText(`CIN: ${company.cin}`, rightX, 232, 42, headerMetaColor, false);
   const addrEndY = drawPlainWrapped(
     canvas,
     company.communicationAddress,
     rightX,
-    276,
+    286,
     rightMaxW,
-    37,
-    45,
+    40,
+    48,
     headerMetaColor,
     false
   );
   const contactText = [company.website, company.email, company.phone].filter(Boolean).join(" | ");
-  const contactY = Math.max(330, addrEndY + 6);
+  const contactY = Math.max(340, addrEndY + 6);
   const contactEndY = drawPlainWrapped(
     canvas,
     contactText,
     rightX,
     contactY,
     rightMaxW,
-    37,
-    44,
+    40,
+    46,
     headerMetaColor,
     false
   );

@@ -2,10 +2,11 @@
 
 import React, { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { Bell, Search, Menu, Calendar, Clock } from "lucide-react";
+import { Bell, Search, Calendar, Clock, Sun, Moon } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { QuickActionMenu } from "./QuickActionMenu";
 import { GlobalSearchModal } from "./GlobalSearchModal";
+import { useTheme } from "@/components/providers/theme-provider";
 
 interface TopBarProps {
   onMobileMenuClick?: () => void;
@@ -34,6 +35,7 @@ export function TopBar({ onMobileMenuClick, overdueCount = 0 }: TopBarProps) {
   const pathname = usePathname();
   const { title, section } = getPageContext(pathname);
   const { data: session } = useSession();
+  const { resolvedTheme, toggleTheme } = useTheme();
   const [searchOpen, setSearchOpen] = useState(false);
   const [liveDateTime, setLiveDateTime] = useState<{ date: string; time: string }>({
     date: "",
@@ -77,37 +79,37 @@ export function TopBar({ onMobileMenuClick, overdueCount = 0 }: TopBarProps) {
 
   return (
     <>
-      <header className="h-14 sm:h-16 bg-white border-b border-border flex items-center justify-between px-4 sm:px-6 sticky top-0 z-30 shrink-0">
+      <header className="h-16 bg-card/95 backdrop-blur border-b border-border flex items-center justify-between px-3 sm:px-6 sticky top-0 z-30 shrink-0">
         {/* Left Side: Mobile Logo / Breadcrumb Title */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
           {/* Mobile App Branding */}
-          <div className="md:hidden flex items-center gap-2">
+          <div className="md:hidden flex items-center gap-2 min-w-0">
             <img
               src="/assets/ttrc-logo.png"
               alt="Logo"
-              className="w-7 h-7 object-contain rounded"
+              className="w-7 h-7 object-contain rounded shrink-0"
             />
-            <span className="font-bold text-base text-ink-primary tracking-tight">
+            <span className="font-bold text-sm sm:text-base text-foreground tracking-tight truncate">
               {title}
             </span>
           </div>
 
           {/* Desktop Breadcrumb */}
-          <div className="hidden md:flex items-center gap-2 text-sm">
-            <span className="text-ink-secondary text-xs uppercase tracking-wider">{section}</span>
-            <span className="text-ink-muted">/</span>
-            <h2 className="text-base font-bold text-ink-primary tracking-tight">{title}</h2>
+          <div className="hidden md:flex items-center gap-2 text-sm min-w-0">
+            <span className="text-muted-foreground text-xs uppercase tracking-wider">{section}</span>
+            <span className="text-muted-foreground/60">/</span>
+            <h2 className="text-base font-bold text-foreground tracking-tight truncate">{title}</h2>
           </div>
         </div>
 
         {/* Center: Live Date & Clock Widget */}
         {liveDateTime.time && (
-          <div className="hidden lg:flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-gray-50 border border-gray-200/80 text-xs shadow-2xs">
-            <div className="flex items-center gap-1.5 font-medium text-gray-700">
+          <div className="hidden lg:flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-muted/60 border border-border text-xs">
+            <div className="flex items-center gap-1.5 font-medium text-foreground">
               <Calendar className="w-3.5 h-3.5 text-brand" />
               <span>{liveDateTime.date}</span>
             </div>
-            <span className="text-gray-300 font-light">|</span>
+            <span className="text-border font-light">|</span>
             <div className="flex items-center gap-1.5 font-mono font-bold text-brand">
               <Clock className="w-3.5 h-3.5 text-brand" />
               <span>{liveDateTime.time}</span>
@@ -115,26 +117,43 @@ export function TopBar({ onMobileMenuClick, overdueCount = 0 }: TopBarProps) {
           </div>
         )}
 
-        {/* Right Side: Live Clock (compact), Global Search, Quick Action, Notifications, Profile */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        {/* Right Side: Live Clock (compact), Global Search, Theme Toggle, Quick Action, Notifications, Profile */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {/* Compact Live Clock for tablets (hidden on phones to prevent crowding) */}
           {liveDateTime.time && (
-            <div className="hidden sm:flex lg:hidden items-center gap-1 font-mono text-[11px] font-bold text-brand bg-brand/5 px-2 py-1 rounded-lg border border-brand/20">
+            <div className="hidden sm:flex lg:hidden items-center gap-1 font-mono text-[11px] font-bold text-brand bg-brand/10 px-2 py-1 rounded-lg border border-brand/20">
               <Clock className="w-3 h-3 text-brand" />
               <span>{liveDateTime.time}</span>
             </div>
           )}
 
-          {/* Global Search Button */}
+          {/* Global Search Button (44px min target on mobile & desktop) */}
           <button
+            type="button"
             onClick={() => setSearchOpen(true)}
-            className="flex items-center gap-2 h-9 px-3 text-xs bg-gray-50/90 hover:bg-white border border-gray-200 hover:border-brand/40 text-gray-500 hover:text-gray-900 rounded-xl transition-all duration-150 shadow-2xs group cursor-pointer"
+            aria-label="Global Search"
+            className="flex items-center justify-center gap-2 min-h-[44px] min-w-[44px] px-2.5 sm:px-3 text-xs bg-muted/70 hover:bg-muted border border-border hover:border-brand/40 text-muted-foreground hover:text-foreground rounded-xl transition-all duration-150 group cursor-pointer"
           >
-            <Search className="w-3.5 h-3.5 text-gray-400 group-hover:text-brand transition-colors" />
-            <span className="hidden sm:inline font-medium text-gray-500 group-hover:text-gray-700">Search ERP...</span>
-            <kbd className="hidden sm:inline-flex items-center gap-0.5 bg-white text-[10px] font-medium px-1.5 py-0.5 rounded-md border border-gray-200 text-gray-400 group-hover:border-brand/30 group-hover:text-brand transition-colors shadow-2xs">
+            <Search className="w-4 h-4 text-muted-foreground group-hover:text-brand transition-colors" />
+            <span className="hidden sm:inline font-medium">Search ERP...</span>
+            <kbd className="hidden sm:inline-flex items-center gap-0.5 bg-card text-[10px] font-medium px-1.5 py-0.5 rounded-md border border-border text-muted-foreground group-hover:border-brand/30 group-hover:text-brand transition-colors">
               Ctrl K
             </kbd>
+          </button>
+
+          {/* Theme Toggle */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={resolvedTheme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            title={resolvedTheme === "dark" ? "Light mode" : "Dark mode"}
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-border bg-muted/60 hover:bg-muted text-foreground transition-colors"
+          >
+            {resolvedTheme === "dark" ? (
+              <Sun className="w-4 h-4 text-amber-400" />
+            ) : (
+              <Moon className="w-4 h-4 text-muted-foreground" />
+            )}
           </button>
 
           {/* Quick Action Button (Desktop only here, mobile has FAB) */}
@@ -144,12 +163,13 @@ export function TopBar({ onMobileMenuClick, overdueCount = 0 }: TopBarProps) {
 
           {/* Notifications */}
           <button
+            type="button"
             aria-label="Notifications"
-            className="relative p-2 text-ink-secondary hover:text-ink-primary hover:bg-surface rounded-full transition-colors min-h-[40px] min-w-[40px] flex items-center justify-center"
+            className="relative p-2 text-muted-foreground hover:text-foreground hover:bg-muted rounded-xl transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
           >
             <Bell className="w-4 h-4" />
             {overdueCount > 0 && (
-              <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white" />
+              <span className="absolute top-2.5 right-2.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-card" />
             )}
           </button>
 

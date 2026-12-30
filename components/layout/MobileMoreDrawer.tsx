@@ -103,22 +103,25 @@ export function MobileMoreDrawer({ open, onOpenChange }: MobileMoreDrawerProps) 
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         
-        <DialogPrimitive.Content className="fixed inset-x-0 bottom-0 top-16 z-50 bg-white rounded-t-2xl shadow-2xl flex flex-col focus:outline-none animate-in slide-in-from-bottom duration-200">
+        <DialogPrimitive.Content className="fixed inset-x-0 bottom-0 top-12 z-50 bg-card text-card-foreground rounded-t-2xl shadow-2xl flex flex-col focus:outline-none animate-in slide-in-from-bottom duration-200">
           {/* Drawer Header */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-surface rounded-t-2xl shrink-0">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-muted/60 rounded-t-2xl shrink-0">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-full bg-brand/10 border border-brand/20 flex items-center justify-center font-bold text-xs text-brand">
+              <div className="w-9 h-9 rounded-full bg-brand/10 border border-brand/20 flex items-center justify-center font-bold text-xs text-brand">
                 {session?.user?.name?.charAt(0) || "T"}
               </div>
               <div>
-                <p className="text-sm font-bold text-ink-primary leading-none">{session?.user?.name || "TamizhTech User"}</p>
-                <span className="text-[10px] text-ink-secondary flex items-center gap-1 mt-0.5 font-medium uppercase">
-                  <ShieldCheck className="w-3 h-3 text-green-600" /> {role}
+                <p className="text-sm font-bold text-foreground leading-none">{session?.user?.name || "TamizhTech User"}</p>
+                <span className="text-[10px] text-muted-foreground flex items-center gap-1 mt-0.5 font-medium uppercase">
+                  <ShieldCheck className="w-3 h-3 text-green-600 dark:text-green-400" /> {role}
                 </span>
               </div>
             </div>
 
-            <DialogPrimitive.Close className="p-2 text-ink-muted hover:text-ink-primary rounded-full hover:bg-white min-h-[44px] min-w-[44px] flex items-center justify-center">
+            <DialogPrimitive.Close
+              aria-label="Close menu"
+              className="p-2 text-muted-foreground hover:text-foreground rounded-full hover:bg-card min-h-[44px] min-w-[44px] flex items-center justify-center"
+            >
               <X className="w-5 h-5" />
             </DialogPrimitive.Close>
           </div>
@@ -136,18 +139,18 @@ export function MobileMoreDrawer({ open, onOpenChange }: MobileMoreDrawerProps) 
                       key={idx}
                       href={item.href}
                       onClick={() => onOpenChange(false)}
-                      className="flex items-center justify-between p-3 rounded-xl hover:bg-surface active:bg-surface border border-transparent active:border-border transition-colors min-h-[48px]"
+                      className="flex items-center justify-between p-3 rounded-xl hover:bg-muted active:bg-muted border border-transparent active:border-border transition-colors min-h-[48px]"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="p-2 rounded-lg bg-surface border border-border text-ink-primary">
+                        <div className="p-2 rounded-lg bg-muted border border-border text-foreground">
                           <item.icon className="w-4 h-4 text-brand" />
                         </div>
                         <div>
-                          <p className="text-sm font-medium text-ink-primary">{item.label}</p>
-                          <p className="text-xs text-ink-secondary">{item.desc}</p>
+                          <p className="text-sm font-medium text-foreground">{item.label}</p>
+                          <p className="text-xs text-muted-foreground">{item.desc}</p>
                         </div>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-ink-muted" />
+                      <ChevronRight className="w-4 h-4 text-muted-foreground" />
                     </Link>
                   ))}
                 </div>

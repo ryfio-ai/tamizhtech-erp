@@ -48,6 +48,47 @@
     --danger: 0 84% 60%;
     --danger-bg: 0 84% 96%;
   }
+
+  .dark {
+    --background: 222 33% 8%;
+    --foreground: 210 40% 96%;
+
+    --card: 222 28% 12%;
+    --card-foreground: 210 40% 96%;
+
+    --popover: 222 28% 12%;
+    --popover-foreground: 210 40% 96%;
+
+    --primary: 25 100% 52%;
+    --primary-foreground: 0 0% 100%;
+
+    --navy: 221 46% 20%;
+    --navy-light: 221 44% 28%;
+    --navy-dark: 222 42% 10%;
+
+    --secondary: 222 24% 15%;
+    --secondary-foreground: 210 30% 90%;
+
+    --muted: 222 24% 17%;
+    --muted-foreground: 215 20% 68%;
+
+    --accent: 25 60% 18%;
+    --accent-foreground: 25 100% 72%;
+
+    --destructive: 0 72% 52%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 222 22% 22%;
+    --input: 222 22% 22%;
+    --ring: 25 100% 52%;
+
+    --success: 142 70% 45%;
+    --success-bg: 142 50% 15%;
+    --warning: 38 92% 54%;
+    --warning-bg: 38 55% 16%;
+    --danger: 0 84% 60%;
+    --danger-bg: 0 55% 18%;
+  }
 }
 
 @layer base {
@@ -61,7 +102,7 @@
   }
 
   body {
-    @apply bg-[#FAFAFA] text-[#111111] antialiased;
+    @apply bg-surface text-foreground antialiased overflow-x-clip;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 

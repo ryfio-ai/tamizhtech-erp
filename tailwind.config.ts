@@ -24,7 +24,7 @@ const config: Config = {
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
-        surface: "#FAFAFA",
+        surface: "hsl(var(--secondary))",
         // Tamizh Tech Brand Colors
         brand: {
           DEFAULT: '#FF6B00',
@@ -42,9 +42,9 @@ const config: Config = {
           dark: '#121D34',
         },
         ink: {
-          primary: '#111111',
-          secondary: '#666666',
-          muted: '#999999',
+          primary: 'hsl(var(--foreground))',
+          secondary: 'hsl(var(--muted-foreground))',
+          muted: 'hsl(var(--muted-foreground) / 0.72)',
         },
         primary: {
           DEFAULT: "hsl(var(--primary))",

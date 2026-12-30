@@ -2,26 +2,26 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { 
-  Search, 
-  X, 
-  Users, 
-  FileText, 
-  CreditCard, 
-  Package, 
-  Briefcase, 
-  CalendarClock, 
-  ArrowRight, 
-  Inbox, 
-  FileCheck, 
-  ShoppingCart, 
-  Truck, 
+import { Command } from "cmdk";
+import {
+  Search,
+  X,
+  Users,
+  FileText,
+  CreditCard,
+  Package,
+  Briefcase,
+  CalendarClock,
+  ArrowRight,
+  Inbox,
+  FileCheck,
+  ShoppingCart,
+  Truck,
   ClipboardList,
-  Plus,
   Banknote,
   Sparkles,
-  Command,
-  Loader2
+  Command as CommandIcon,
+  Loader2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -35,68 +35,103 @@ interface SearchResultItem {
   id: string;
   title: string;
   subtitle: string;
-  category: "Customer" | "Invoice" | "Payment" | "Product" | "Project" | "Follow-up" | "Submission" | "Quotation" | "Order" | "Supplier" | "Procurement";
+  category:
+    | "Customer"
+    | "Invoice"
+    | "Payment"
+    | "Product"
+    | "Project"
+    | "Follow-up"
+    | "Submission"
+    | "Quotation"
+    | "Order"
+    | "Supplier"
+    | "Procurement";
   href: string;
 }
 
 const QUICK_ACTIONS = [
   {
-    title: "Create New Bill",
-    subtitle: "Issue a new GST bill or draft invoice",
+    title: "New Lead / Follow-up",
+    subtitle: "Capture an inquiry or schedule a CRM follow-up",
+    icon: CalendarClock,
+    href: "/followups?new=true",
+    color: "text-blue-600 dark:text-blue-400 bg-blue-500/10 border-blue-500/20",
+  },
+  {
+    title: "New Quotation",
+    subtitle: "Prepare an estimate or formal quote",
+    icon: FileCheck,
+    href: "/quotations/new",
+    color: "text-teal-600 dark:text-teal-400 bg-teal-500/10 border-teal-500/20",
+  },
+  {
+    title: "New Invoice / Bill",
+    subtitle: "Issue a new bill or draft invoice",
     icon: FileText,
     href: "/invoices/new",
-    color: "text-orange-600 bg-orange-50 border-orange-200",
+    color: "text-brand bg-brand/10 border-brand/20",
   },
   {
-    title: "New Customer",
-    subtitle: "Add customer contact and GST details",
-    icon: Users,
-    href: "/clients?new=true",
-    color: "text-blue-600 bg-blue-50 border-blue-200",
+    title: "New Purchase Order",
+    subtitle: "Create a supplier draft purchase order",
+    icon: ClipboardList,
+    href: "/procurement?new=po",
+    color: "text-cyan-600 dark:text-cyan-400 bg-cyan-500/10 border-cyan-500/20",
   },
   {
-    title: "Add Product",
-    subtitle: "Create a new product or component in catalog",
+    title: "New Stock Entry",
+    subtitle: "Record stock in, out, or inventory adjustment",
     icon: Package,
-    href: "/products",
-    color: "text-purple-600 bg-purple-50 border-purple-200",
+    href: "/products?action=adjust",
+    color: "text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20",
   },
   {
     title: "Record Payment",
-    subtitle: "Log customer payment into ledger",
+    subtitle: "Log customer collection into payment ledger",
     icon: CreditCard,
     href: "/payments/new",
-    color: "text-emerald-600 bg-emerald-50 border-emerald-200",
+    color: "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
   },
   {
     title: "Record Expense",
     subtitle: "Log operational company expense",
     icon: Banknote,
     href: "/finance?new=true",
-    color: "text-rose-600 bg-rose-50 border-rose-200",
+    color: "text-rose-600 dark:text-rose-400 bg-rose-500/10 border-rose-500/20",
+  },
+  {
+    title: "Add Customer",
+    subtitle: "Add customer contact and GST details",
+    icon: Users,
+    href: "/clients?new=true",
+    color: "text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 border-indigo-500/20",
   },
 ];
 
 const NAVIGATION_SECTIONS = [
+  { label: "Dashboard", href: "/" },
   { label: "Bills & Invoices", href: "/invoices" },
   { label: "Customers", href: "/clients" },
   { label: "Products & Stock", href: "/products" },
   { label: "Quotations", href: "/quotations" },
   { label: "Sales Orders", href: "/orders" },
   { label: "Suppliers", href: "/suppliers" },
+  { label: "Procurement & POs", href: "/procurement" },
+  { label: "BOM / Assemblies", href: "/bom" },
+  { label: "Delivery Challans", href: "/challans" },
   { label: "Payments", href: "/payments" },
   { label: "Finance & Expenses", href: "/finance" },
+  { label: "Reports", href: "/reports" },
 ];
 
 export function GlobalSearchModal({ open, onOpenChange }: GlobalSearchModalProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResultItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
-  // Focus input when modal opens
   useEffect(() => {
     if (open) {
       setTimeout(() => inputRef.current?.focus(), 60);
@@ -105,51 +140,41 @@ export function GlobalSearchModal({ open, onOpenChange }: GlobalSearchModalProps
     }
   }, [open]);
 
-  // Debounced search query
   useEffect(() => {
-    if (!query.trim()) {
+    const trimmed = query.trim();
+    if (!trimmed) {
       setResults([]);
+      setLoading(false);
       return;
     }
 
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(query.trim())}`);
+        const res = await fetch(`/api/search?q=${encodeURIComponent(trimmed)}`, {
+          signal: controller.signal,
+        });
         const data = await res.json();
         if (data.success && Array.isArray(data.data)) {
           setResults(data.data);
         } else {
           setResults([]);
         }
-      } catch (err) {
-        console.error("Search error:", err);
+      } catch (err: any) {
+        if (err?.name !== "AbortError") {
+          console.error("Search error:", err);
+        }
       } finally {
         setLoading(false);
-        setSelectedIndex(0);
       }
     }, 180);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [query]);
-
-  // Keyboard navigation
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (!query.trim()) return;
-
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setSelectedIndex((prev) => (results.length > 0 ? (prev + 1) % results.length : 0));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setSelectedIndex((prev) => (results.length > 0 ? (prev - 1 + results.length) % results.length : 0));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      if (results[selectedIndex]) {
-        handleSelect(results[selectedIndex].href);
-      }
-    }
-  };
 
   const handleSelect = (href: string) => {
     onOpenChange(false);
@@ -159,236 +184,235 @@ export function GlobalSearchModal({ open, onOpenChange }: GlobalSearchModalProps
   const getCategoryIcon = (category: string) => {
     switch (category) {
       case "Customer":
-        return <Users className="w-4 h-4 text-blue-600" />;
+        return <Users className="w-4 h-4 text-blue-600 dark:text-blue-400" />;
       case "Submission":
-        return <Inbox className="w-4 h-4 text-indigo-600" />;
+        return <Inbox className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />;
       case "Quotation":
-        return <FileCheck className="w-4 h-4 text-teal-600" />;
+        return <FileCheck className="w-4 h-4 text-teal-600 dark:text-teal-400" />;
       case "Order":
-        return <ShoppingCart className="w-4 h-4 text-amber-600" />;
+        return <ShoppingCart className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
       case "Invoice":
-        return <FileText className="w-4 h-4 text-orange-600" />;
+        return <FileText className="w-4 h-4 text-brand" />;
       case "Payment":
-        return <CreditCard className="w-4 h-4 text-emerald-600" />;
+        return <CreditCard className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
       case "Product":
-        return <Package className="w-4 h-4 text-purple-600" />;
+        return <Package className="w-4 h-4 text-purple-600 dark:text-purple-400" />;
       case "Project":
-        return <Briefcase className="w-4 h-4 text-amber-600" />;
+        return <Briefcase className="w-4 h-4 text-amber-600 dark:text-amber-400" />;
       case "Supplier":
-        return <Truck className="w-4 h-4 text-emerald-600" />;
+        return <Truck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />;
       case "Procurement":
-        return <ClipboardList className="w-4 h-4 text-cyan-600" />;
+        return <ClipboardList className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />;
       default:
-        return <CalendarClock className="w-4 h-4 text-slate-500" />;
+        return <CalendarClock className="w-4 h-4 text-muted-foreground" />;
     }
   };
+
+  const filteredActions = query.trim()
+    ? QUICK_ACTIONS.filter(
+        (a) =>
+          a.title.toLowerCase().includes(query.trim().toLowerCase()) ||
+          a.subtitle.toLowerCase().includes(query.trim().toLowerCase())
+      )
+    : QUICK_ACTIONS;
+
+  const filteredNav = query.trim()
+    ? NAVIGATION_SECTIONS.filter((n) => n.label.toLowerCase().includes(query.trim().toLowerCase()))
+    : NAVIGATION_SECTIONS;
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        {/* Soft frosted overlay */}
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
 
         <DialogPrimitive.Content
-          onKeyDown={handleKeyDown}
-          className="fixed left-[50%] top-[10%] sm:top-[14%] translate-x-[-50%] z-50 w-[94vw] sm:w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200/80 p-0 overflow-hidden focus:outline-none focus:ring-0 max-h-[85vh] flex flex-col data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 duration-150"
+          aria-label="Global ERP Search and Commands"
+          className="fixed left-[50%] top-[6%] sm:top-[12%] translate-x-[-50%] z-50 w-[94vw] sm:w-full max-w-2xl bg-card text-card-foreground rounded-2xl shadow-2xl border border-border p-0 overflow-hidden focus:outline-none max-h-[86vh] flex flex-col data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 duration-150"
         >
-          {/* Top Search Input Bar (Zero browser outlines) */}
-          <div className="flex items-center px-4 sm:px-5 h-16 border-b border-slate-100 bg-white gap-3 shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-orange-50 border border-orange-100 flex items-center justify-center shrink-0 text-brand">
-              <Search className="w-4 h-4 text-brand" />
-            </div>
+          <Command label="Global ERP Search" shouldFilter={false} className="flex flex-col max-h-[86vh]">
+            <div className="flex items-center px-4 h-16 border-b border-border bg-card gap-3 shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-brand/10 border border-brand/20 flex items-center justify-center shrink-0 text-brand">
+                <Search className="w-4 h-4 text-brand" />
+              </div>
 
-            <input
-              ref={inputRef}
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search customers, bills, products, projects, POs..."
-              style={{ outline: "none", boxShadow: "none" }}
-              className="w-full h-full text-sm sm:text-base bg-transparent border-0 outline-none ring-0 focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 text-slate-900 placeholder:text-slate-400"
-            />
+              <Command.Input
+                ref={inputRef}
+                value={query}
+                onValueChange={setQuery}
+                placeholder="Search customers, bills, products, POs, or commands..."
+                className="w-full h-full text-sm sm:text-base bg-transparent border-0 outline-none ring-0 focus:outline-none focus:ring-0 text-foreground placeholder:text-muted-foreground"
+              />
 
-            {loading && (
-              <Loader2 className="w-4 h-4 text-brand animate-spin shrink-0" />
-            )}
+              {loading && <Loader2 className="w-4 h-4 text-brand animate-spin shrink-0" />}
 
-            {query && !loading && (
+              {query && !loading && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center text-muted-foreground hover:text-foreground rounded-lg hover:bg-muted transition-colors"
+                  title="Clear query"
+                  aria-label="Clear search query"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+
               <button
                 type="button"
-                onClick={() => setQuery("")}
-                className="p-1 text-slate-400 hover:text-slate-700 rounded-full hover:bg-slate-100 transition-colors"
-                title="Clear query"
+                onClick={() => onOpenChange(false)}
+                className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono font-medium text-muted-foreground bg-muted hover:bg-muted/80 border border-border px-2.5 py-1 rounded-md transition-colors"
               >
-                <X className="w-4 h-4" />
+                ESC
               </button>
-            )}
+            </div>
 
-            <button
-              type="button"
-              onClick={() => onOpenChange(false)}
-              className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono font-medium text-slate-400 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-2 py-0.5 rounded-md transition-colors"
-            >
-              ESC
-            </button>
-          </div>
+            <Command.List className="max-h-[64vh] overflow-y-auto p-3 sm:p-4 space-y-4">
+              {loading && query.trim() && (
+                <div className="py-8 flex flex-col items-center justify-center text-muted-foreground space-y-2">
+                  <Loader2 className="w-5 h-5 text-brand animate-spin" />
+                  <p className="text-xs font-medium">Searching TamizhTech ERP records...</p>
+                </div>
+              )}
 
-          {/* Modal Body: Either Search Results or Command Center */}
-          <div className="max-h-[60vh] overflow-y-auto p-3 sm:p-4 divide-y divide-slate-100 scrollbar-thin">
-            {loading ? (
-              <div className="py-12 flex flex-col items-center justify-center text-slate-400 space-y-2">
-                <Loader2 className="w-6 h-6 text-brand animate-spin" />
-                <p className="text-xs font-medium">Searching TamizhTech ERP records...</p>
-              </div>
-            ) : query.trim() ? (
-              results.length > 0 ? (
-                <div className="space-y-1">
-                  <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Results ({results.length})
-                  </div>
-                  {results.map((item, idx) => {
-                    const isSelected = selectedIndex === idx;
-                    return (
-                      <div
-                        key={item.id || idx}
-                        onClick={() => handleSelect(item.href)}
-                        onMouseEnter={() => setSelectedIndex(idx)}
-                        className={cn(
-                          "flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer transition-all text-sm group",
-                          isSelected
-                            ? "bg-brand/5 border border-brand/20 shadow-xs"
-                            : "hover:bg-slate-50 border border-transparent text-slate-800"
-                        )}
+              {!loading && query.trim() && results.length > 0 && (
+                <Command.Group
+                  heading={`Matching Records (${results.length})`}
+                  className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
+                >
+                  <div className="space-y-1">
+                    {results.map((item, idx) => (
+                      <Command.Item
+                        key={`${item.category}-${item.id || idx}`}
+                        value={`${item.title} ${item.subtitle} ${item.category}`}
+                        onSelect={() => handleSelect(item.href)}
+                        className="flex items-center justify-between px-3 min-h-[48px] py-2 rounded-xl cursor-pointer transition-colors text-sm border border-transparent data-[selected=true]:bg-brand/10 data-[selected=true]:border-brand/25 hover:bg-muted"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className={cn(
-                            "w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border",
-                            isSelected ? "bg-white border-brand/30 shadow-xs" : "bg-slate-100/80 border-slate-200/60"
-                          )}>
+                          <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border border-border bg-muted/60">
                             {getCategoryIcon(item.category)}
                           </div>
                           <div className="min-w-0">
-                            <p className={cn(
-                              "font-semibold text-xs sm:text-sm truncate",
-                              isSelected ? "text-brand" : "text-slate-900"
-                            )}>
+                            <p className="font-semibold text-xs sm:text-sm truncate text-foreground">
                               {item.title}
                             </p>
-                            <p className="text-[11px] text-slate-500 truncate">
+                            <p className="text-[11px] text-muted-foreground truncate">
                               {item.subtitle}
                             </p>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0 ml-3">
-                          <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-600">
+                          <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md bg-muted border border-border text-muted-foreground">
                             {item.category}
                           </span>
-                          <ArrowRight className={cn(
-                            "w-3.5 h-3.5 transition-transform",
-                            isSelected ? "text-brand translate-x-0.5" : "text-slate-300"
-                          )} />
+                          <ArrowRight className="w-3.5 h-3.5 text-muted-foreground" />
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="py-12 text-center space-y-2">
-                  <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
-                    <Search className="w-5 h-5" />
+                      </Command.Item>
+                    ))}
                   </div>
-                  <p className="text-sm font-semibold text-slate-700">No results found</p>
-                  <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                    No matching customer, bill, product, or project found for &quot;{query}&quot;. Try checking the spelling or keywords.
-                  </p>
-                </div>
-              )
-            ) : (
-              /* Default Empty State: Command Center with Quick Actions & Navigation */
-              <div className="space-y-4">
-                {/* Quick Actions */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                </Command.Group>
+              )}
+
+              {filteredActions.length > 0 && (
+                <Command.Group
+                  heading={
                     <span className="flex items-center gap-1.5">
                       <Sparkles className="w-3 h-3 text-brand" />
-                      Quick Operations
+                      Quick Create & Actions
                     </span>
-                    <span>Shortcut</span>
-                  </div>
-
+                  }
+                  className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-2 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
+                >
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    {QUICK_ACTIONS.map((action, idx) => {
+                    {filteredActions.map((action) => {
                       const Icon = action.icon;
                       return (
-                        <div
-                          key={idx}
-                          onClick={() => handleSelect(action.href)}
-                          className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-50 border border-transparent hover:border-slate-200/80 cursor-pointer transition-all group"
+                        <Command.Item
+                          key={action.href}
+                          value={action.title}
+                          onSelect={() => handleSelect(action.href)}
+                          className="flex items-center gap-3 p-2.5 min-h-[48px] rounded-xl border border-transparent cursor-pointer transition-colors data-[selected=true]:bg-brand/10 data-[selected=true]:border-brand/25 hover:bg-muted"
                         >
-                          <div className={cn("w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border", action.color)}>
+                          <div
+                            className={cn(
+                              "w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border",
+                              action.color
+                            )}
+                          >
                             <Icon className="w-4 h-4" />
                           </div>
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-semibold text-slate-900 group-hover:text-brand transition-colors">
-                              {action.title}
-                            </p>
-                            <p className="text-[11px] text-slate-400 truncate">
-                              {action.subtitle}
-                            </p>
+                            <p className="text-xs font-semibold text-foreground truncate">{action.title}</p>
+                            <p className="text-[11px] text-muted-foreground truncate">{action.subtitle}</p>
                           </div>
-                          <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-brand group-hover:translate-x-0.5 transition-all" />
-                        </div>
+                          <ArrowRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                        </Command.Item>
                       );
                     })}
                   </div>
-                </div>
+                </Command.Group>
+              )}
 
-                {/* Section Quick Jump */}
-                <div className="pt-3 space-y-2">
-                  <div className="px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Jump to Module
-                  </div>
+              {filteredNav.length > 0 && (
+                <Command.Group
+                  heading="Jump to Module"
+                  className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pb-2 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
+                >
                   <div className="flex flex-wrap gap-1.5 px-1">
-                    {NAVIGATION_SECTIONS.map((sec, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => handleSelect(sec.href)}
-                        className="px-2.5 py-1 text-xs font-medium text-slate-600 bg-slate-50 hover:bg-brand/10 hover:text-brand border border-slate-200/80 hover:border-brand/30 rounded-lg transition-all"
+                    {filteredNav.map((sec) => (
+                      <Command.Item
+                        key={sec.href}
+                        value={sec.label}
+                        onSelect={() => handleSelect(sec.href)}
+                        className="px-3 min-h-[44px] inline-flex items-center text-xs font-medium text-foreground bg-muted/70 hover:bg-brand/10 hover:text-brand data-[selected=true]:bg-brand/15 data-[selected=true]:text-brand border border-border rounded-lg cursor-pointer transition-colors"
                       >
                         {sec.label}
-                      </button>
+                      </Command.Item>
                     ))}
                   </div>
-                </div>
+                </Command.Group>
+              )}
+
+              {!loading &&
+                query.trim() &&
+                results.length === 0 &&
+                filteredActions.length === 0 &&
+                filteredNav.length === 0 && (
+                  <div className="py-10 text-center space-y-2">
+                    <div className="w-10 h-10 rounded-full bg-muted text-muted-foreground flex items-center justify-center mx-auto">
+                      <Search className="w-5 h-5" />
+                    </div>
+                    <p className="text-sm font-semibold text-foreground">No results found</p>
+                    <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                      No matching customer, bill, product, or command found for &quot;{query}&quot;.
+                    </p>
+                  </div>
+                )}
+            </Command.List>
+
+            <div className="px-4 py-2.5 bg-muted/50 border-t border-border flex items-center justify-between text-[11px] text-muted-foreground shrink-0">
+              <div className="flex items-center gap-3 sm:gap-4">
+                <span className="flex items-center gap-1">
+                  <kbd className="px-1.5 py-0.5 rounded bg-card border border-border font-mono text-[10px]">↑</kbd>
+                  <kbd className="px-1.5 py-0.5 rounded bg-card border border-border font-mono text-[10px]">↓</kbd>
+                  <span className="ml-0.5">navigate</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <kbd className="px-1.5 py-0.5 rounded bg-card border border-border font-mono text-[10px]">↵</kbd>
+                  <span className="ml-0.5">open</span>
+                </span>
+                <span className="hidden sm:flex items-center gap-1">
+                  <kbd className="px-1.5 py-0.5 rounded bg-card border border-border font-mono text-[10px]">esc</kbd>
+                  <span className="ml-0.5">close</span>
+                </span>
               </div>
-            )}
-          </div>
 
-          {/* Bottom Keyboard Guide Footer */}
-          <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-            <div className="flex items-center gap-3 sm:gap-4">
-              <span className="flex items-center gap-1">
-                <kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px] shadow-2xs">↑</kbd>
-                <kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px] shadow-2xs">↓</kbd>
-                <span className="text-slate-400 ml-0.5">navigate</span>
-              </span>
-              <span className="flex items-center gap-1">
-                <kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px] shadow-2xs">↵</kbd>
-                <span className="text-slate-400 ml-0.5">open</span>
-              </span>
-              <span className="flex items-center gap-1">
-                <kbd className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px] shadow-2xs">esc</kbd>
-                <span className="text-slate-400 ml-0.5">close</span>
-              </span>
+              <div className="flex items-center gap-1 text-[11px] font-medium">
+                <CommandIcon className="w-3 h-3 text-brand" />
+                <span>TamizhTech Spotlight</span>
+              </div>
             </div>
-
-            <div className="flex items-center gap-1 text-[11px] font-medium text-slate-400">
-              <Command className="w-3 h-3 text-brand" />
-              <span>TamizhTech Spotlight</span>
-            </div>
-          </div>
+          </Command>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

@@ -24,7 +24,7 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
       case "ACCEPTED":
       case "ENROLLED":
       case "SUCCESS":
-        return "bg-green-50 text-green-700 border-green-200";
+        return "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25";
 
       // Amber / Orange: In Progress / Pending / Partial
       case "PENDING":
@@ -37,7 +37,7 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
       case "PLANNING":
       case "ISSUED":
       case "DRAFT":
-        return "bg-amber-50 text-amber-700 border-amber-200";
+        return "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25";
 
       // Red: Overdue / Cancelled / Failed / Reversed / Lost
       case "OVERDUE":
@@ -48,7 +48,7 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
       case "LOST":
       case "REJECTED":
       case "BLOCKED":
-        return "bg-red-50 text-red-700 border-red-200";
+        return "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/25";
 
       // Neutral / Gray: Inactive / On Hold / Default
       case "INACTIVE":
@@ -57,7 +57,7 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
       case "EXPIRED":
       case "ARCHIVED":
       default:
-        return "bg-surface text-ink-secondary border-border";
+        return "bg-muted text-muted-foreground border-border";
     }
   };
 

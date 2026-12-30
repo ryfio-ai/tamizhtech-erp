@@ -1,16 +1,16 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { useEffect, useState, useCallback, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { 
-  Package, 
-  AlertTriangle, 
-  CheckCircle2, 
-  Copy, 
-  Check, 
-  SlidersHorizontal, 
-  History, 
+import {
+  Package,
+  AlertTriangle,
+  CheckCircle2,
+  Copy,
+  Check,
+  SlidersHorizontal,
+  History,
   Edit3,
   Archive,
   PackagePlus,
@@ -21,7 +21,11 @@ import {
   Trash2,
   RefreshCw,
   Coins,
-  MoreHorizontal
+  MoreHorizontal,
+  Camera,
+  Barcode,
+  Upload,
+  ShoppingCart,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -30,6 +34,9 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { DataTable, ColumnDef } from "@/components/shared/DataTable";
 import { ResponsiveDrawer } from "@/components/shared/ResponsiveDrawer";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { BarcodeLabelModal } from "@/components/products/BarcodeLabelModal";
+import { BarcodeScannerModal } from "@/components/products/BarcodeScannerModal";
+import { ProductCsvImportModal } from "@/components/products/ProductCsvImportModal";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -38,6 +45,11 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { SKU_CATEGORIES } from "@/lib/skuConfig";
+
+interface SupplierOption {
+  id: string;
+  name: string;
+}
 
 interface Product {
   id: string;
@@ -52,7 +64,14 @@ interface Product {
   basePrice: number | null;
   taxRate: number;
   stockQuantity: number;
+  onHand?: number;
+  reserved?: number;
+  available?: number;
+  lowStock?: boolean;
   minStock?: number;
+  preferredSupplierId?: string | null;
+  preferredSupplierName?: string | null;
+  reorderQuantity?: number | null;
   rollingWACRupees?: number;
   valuationRupees?: number;
   configurationNotes?: string | null;
@@ -100,11 +119,21 @@ interface ProductionBatch {
 
 type TabType = "ALL" | "FINISHED_PRODUCT" | "RAW_MATERIAL" | "COMPONENT" | "CONSUMABLE" | "SERVICE";
 
-export default function ProductsPage() {
+function ProductsPageInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [products, setProducts] = useState<Product[]>([]);
+  const [suppliers, setSuppliers] = useState<SupplierOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TabType>("ALL");
+  const [lowStockFilterOnly, setLowStockFilterOnly] = useState(false);
+
+  // Barcode / Scanner / CSV modals
+  const [isBarcodeLabelsOpen, setIsBarcodeLabelsOpen] = useState(false);
+  const [labelProducts, setLabelProducts] = useState<Product[]>([]);
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [isCsvImportOpen, setIsCsvImportOpen] = useState(false);
+  const [creatingPoId, setCreatingPoId] = useState<string | null>(null);
 
   // Product Creation Drawer
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -116,6 +145,9 @@ export default function ProductsPage() {
     pricingMode: "FIXED",
     basePrice: "",
     initialStock: "1",
+    minStock: "5",
+    preferredSupplierId: "",
+    reorderQuantity: "",
     description: "",
     configurationNotes: "",
   });
@@ -133,6 +165,8 @@ export default function ProductsPage() {
     pricingMode: "FIXED",
     basePrice: "",
     minStock: "5",
+    preferredSupplierId: "",
+    reorderQuantity: "",
     description: "",
     configurationNotes: "",
   });
@@ -190,7 +224,7 @@ export default function ProductsPage() {
   const [cancelReasonInput, setCancelReasonInput] = useState("");
   const [isCancelling, setIsCancelling] = useState(false);
 
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     try {
       setLoading(true);
       const res = await fetch("/api/products?includeValuation=true");
@@ -203,11 +237,96 @@ export default function ProductsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchProducts();
-  }, []);
+    fetch("/api/suppliers")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success && Array.isArray(d.data)) {
+          setSuppliers(d.data.map((s: any) => ({ id: s.id, name: s.name })));
+        }
+      })
+      .catch(() => {});
+  }, [fetchProducts]);
+
+  useEffect(() => {
+    if (searchParams.get("lowStock") === "true") {
+      setLowStockFilterOnly(true);
+    }
+    if (searchParams.get("new") === "true") {
+      setIsCreateOpen(true);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (searchParams.get("action") === "adjust" && products.length > 0 && !adjustingProduct) {
+      const firstPhysical = products.find((p) => p.type !== "SERVICE");
+      if (firstPhysical) {
+        setAdjustingProduct(firstPhysical);
+      }
+    }
+  }, [searchParams, products, adjustingProduct]);
+
+  const handleBarcodeDetected = useCallback(
+    (scannedCode: string) => {
+      const normalized = scannedCode.trim().toLowerCase();
+      const match = products.find(
+        (p) =>
+          p.sku?.toLowerCase() === normalized ||
+          p.id.toLowerCase() === normalized ||
+          p.name.toLowerCase() === normalized
+      );
+      if (!match) {
+        toast.error(`No inventory item found for code "${scannedCode}"`);
+        return;
+      }
+      if (match.type !== "SERVICE") {
+        setAdjustingProduct(match);
+        setAdjustData({ type: "ADJUSTMENT", quantityChange: "", notes: `Scanned barcode ${match.sku || scannedCode}` });
+        toast.success(`Scanned ${match.name} (${match.sku})`);
+      } else {
+        openEdit(match);
+        toast.success(`Loaded service item ${match.name}`);
+      }
+    },
+    [products]
+  );
+
+  const handleCreateDraftPO = async (product: Product) => {
+    if (creatingPoId) return;
+    if (!product.preferredSupplierId) {
+      toast.error("Set a Preferred Supplier in Edit Item first to use 1-Click Draft PO.");
+      openEdit(product);
+      return;
+    }
+    setCreatingPoId(product.id);
+    try {
+      const res = await fetch(`/api/products/${product.id}/draft-po`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error(json.error || "Failed to create draft PO");
+        return;
+      }
+      toast.success(`Draft PO ${json.data?.poNo || ""} created (not auto-sent).`, {
+        action: json.data?.id
+          ? {
+              label: "Open PO",
+              onClick: () => router.push(`/procurement/${json.data.id}`),
+            }
+          : undefined,
+      });
+    } catch {
+      toast.error("Network error creating draft PO");
+    } finally {
+      setCreatingPoId(null);
+    }
+  };
 
   const fetchProductionBatches = async () => {
     setBatchesLoading(true);
@@ -249,6 +368,9 @@ export default function ProductsPage() {
           pricingMode: formData.pricingMode,
           basePrice: formData.pricingMode === "FIXED" ? parseFloat(formData.basePrice) || 0 : null,
           initialStock: formData.type !== "SERVICE" ? parseInt(formData.initialStock) || 0 : 0,
+          minStock: formData.type !== "SERVICE" ? Math.max(0, parseInt(formData.minStock) || 0) : 0,
+          preferredSupplierId: formData.preferredSupplierId || null,
+          reorderQuantity: formData.reorderQuantity ? Number(formData.reorderQuantity) : null,
           description: formData.description.trim() || null,
           configurationNotes: formData.configurationNotes.trim() || null,
         }),
@@ -267,6 +389,9 @@ export default function ProductsPage() {
           pricingMode: "FIXED",
           basePrice: "",
           initialStock: "1",
+          minStock: "5",
+          preferredSupplierId: "",
+          reorderQuantity: "",
           description: "",
           configurationNotes: "",
         });
@@ -497,6 +622,8 @@ export default function ProductsPage() {
       pricingMode: p.pricingMode || "FIXED",
       basePrice: p.basePrice !== null && p.basePrice !== undefined ? String(p.basePrice) : "",
       minStock: String(p.minStock ?? 5),
+      preferredSupplierId: p.preferredSupplierId || "",
+      reorderQuantity: p.reorderQuantity ? String(p.reorderQuantity) : "",
       description: p.description || "",
       configurationNotes: p.configurationNotes || "",
     });
@@ -522,7 +649,9 @@ export default function ProductsPage() {
           isSaleable: editFormData.isSaleable,
           pricingMode: editFormData.pricingMode,
           basePrice: editFormData.pricingMode === "FIXED" ? parseFloat(editFormData.basePrice) || 0 : null,
-          minStock: parseInt(editFormData.minStock) || 5,
+          minStock: Math.max(0, parseInt(editFormData.minStock) || 0),
+          preferredSupplierId: editFormData.preferredSupplierId || null,
+          reorderQuantity: editFormData.reorderQuantity ? Number(editFormData.reorderQuantity) : null,
           description: editFormData.description.trim() || null,
           configurationNotes: editFormData.configurationNotes.trim() || null,
         }),
@@ -590,8 +719,9 @@ export default function ProductsPage() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Filter products according to active tab
+  // Filter products according to active tab & optional low-stock toggle
   const filteredProducts = products.filter((p) => {
+    if (lowStockFilterOnly && !p.lowStock) return false;
     if (activeTab === "ALL") return true;
     if (activeTab === "FINISHED_PRODUCT") {
       return p.type === "FINISHED_PRODUCT" || p.type === "PHYSICAL_PRODUCT";
@@ -601,24 +731,26 @@ export default function ProductsPage() {
 
   // KPI Calculations
   const finishedGoods = products.filter((p) => p.type === "FINISHED_PRODUCT" || p.type === "PHYSICAL_PRODUCT");
-  const finishedUnits = finishedGoods.reduce((sum, p) => sum + (p.stockQuantity || 0), 0);
+  const finishedUnits = finishedGoods.reduce((sum, p) => sum + (p.onHand ?? p.stockQuantity ?? 0), 0);
   const finishedValuation = finishedGoods.reduce((sum, p) => sum + (p.valuationRupees || 0), 0);
 
   const materialsAndComponents = products.filter((p) => p.type === "RAW_MATERIAL" || p.type === "COMPONENT");
-  const materialUnits = materialsAndComponents.reduce((sum, p) => sum + (p.stockQuantity || 0), 0);
+  const materialUnits = materialsAndComponents.reduce((sum, p) => sum + (p.onHand ?? p.stockQuantity ?? 0), 0);
   const materialValuation = materialsAndComponents.reduce((sum, p) => sum + (p.valuationRupees || 0), 0);
 
   const consumables = products.filter((p) => p.type === "CONSUMABLE");
-  const consumableUnits = consumables.reduce((sum, p) => sum + (p.stockQuantity || 0), 0);
+  const consumableUnits = consumables.reduce((sum, p) => sum + (p.onHand ?? p.stockQuantity ?? 0), 0);
 
-  const lowStockCount = products.filter((p) => p.type !== "SERVICE" && (p.stockQuantity || 0) < (p.minStock || 5)).length;
+  const lowStockCount = products.filter(
+    (p) => p.lowStock ?? (p.type !== "SERVICE" && p.status !== "ARCHIVED" && (p.available ?? p.stockQuantity ?? 0) <= (p.minStock ?? 5))
+  ).length;
 
   const getStockStatus = (p: Product) => {
     if (p.type === "SERVICE") return "SERVICE";
-    const qty = p.stockQuantity || 0;
-    const min = p.minStock || 5;
-    if (qty <= 0) return "OUT_OF_STOCK";
-    if (qty < min) return "LOW_STOCK";
+    const available = p.available ?? p.stockQuantity ?? 0;
+    const min = p.minStock ?? 5;
+    if (available <= 0) return "OUT_OF_STOCK";
+    if (p.lowStock || available <= min) return "LOW_STOCK";
     return "IN_STOCK";
   };
 
@@ -709,22 +841,52 @@ export default function ProductsPage() {
       ),
     },
     {
-      header: "Available Stock",
+      header: "On Hand / Reserved / Avail",
       accessorKey: "stockQuantity",
       sortable: true,
-      className: "whitespace-nowrap min-w-[110px]",
+      className: "whitespace-nowrap min-w-[165px]",
       cell: (row) => {
         if (row.type === "SERVICE") {
-          return <span className="text-xs text-ink-secondary font-medium italic">N/A</span>;
+          return <span className="text-xs text-muted-foreground font-medium italic">Service (N/A)</span>;
         }
-        const qty = row.stockQuantity || 0;
-        const min = row.minStock || 5;
+        const onHand = row.onHand ?? row.stockQuantity ?? 0;
+        const reserved = row.reserved ?? 0;
+        const available = row.available ?? onHand;
+        const min = row.minStock ?? 5;
         return (
-          <span className={`font-bold text-sm ${qty <= 0 ? "text-red-600" : qty < min ? "text-amber-600" : "text-green-700"}`}>
-            {qty} units
-          </span>
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`font-bold text-sm ${
+                  available <= 0
+                    ? "text-red-600 dark:text-red-400"
+                    : available <= min
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-emerald-700 dark:text-emerald-400"
+                }`}
+              >
+                {available} avail
+              </span>
+              <span className="text-[11px] text-muted-foreground">({onHand} on hand)</span>
+            </div>
+            <div className="text-[11px] text-muted-foreground flex items-center gap-2">
+              {reserved > 0 && <span className="text-amber-600 dark:text-amber-400 font-medium">{reserved} reserved</span>}
+              <span>Min: {min}</span>
+            </div>
+          </div>
         );
       },
+    },
+    {
+      header: "Preferred Supplier",
+      accessorKey: "preferredSupplierName",
+      sortable: true,
+      className: "whitespace-nowrap min-w-[140px]",
+      cell: (row) => (
+        <span className="text-xs text-muted-foreground">
+          {row.preferredSupplierName || "Not set"}
+        </span>
+      ),
     },
     {
       header: "Rolling WAC",
@@ -875,6 +1037,32 @@ export default function ProductsPage() {
                 </DropdownMenuItem>
               )}
 
+              {/* Quick Draft PO */}
+              {row.type !== "SERVICE" && (
+                <DropdownMenuItem
+                  onClick={() => handleCreateDraftPO(row)}
+                  disabled={creatingPoId === row.id}
+                  className="cursor-pointer text-xs flex items-center gap-2 min-h-[36px]"
+                >
+                  <ShoppingCart className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                  <span>{creatingPoId === row.id ? "Creating PO..." : "1-Click Draft PO"}</span>
+                </DropdownMenuItem>
+              )}
+
+              {/* Barcode Label */}
+              {row.sku && (
+                <DropdownMenuItem
+                  onClick={() => {
+                    setLabelProducts([row]);
+                    setIsBarcodeLabelsOpen(true);
+                  }}
+                  className="cursor-pointer text-xs flex items-center gap-2 min-h-[36px]"
+                >
+                  <Barcode className="w-3.5 h-3.5 text-foreground" />
+                  <span>Print Barcode Label</span>
+                </DropdownMenuItem>
+              )}
+
               {/* Adjust Stock */}
               {row.type !== "SERVICE" && (
                 <DropdownMenuItem
@@ -882,7 +1070,7 @@ export default function ProductsPage() {
                     setAdjustingProduct(row);
                     setAdjustData({ type: "ADJUSTMENT", quantityChange: "", notes: "" });
                   }}
-                  className="cursor-pointer text-xs flex items-center gap-2"
+                  className="cursor-pointer text-xs flex items-center gap-2 min-h-[36px]"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5 text-brand" />
                   <span>Adjust Stock</span>
@@ -893,9 +1081,9 @@ export default function ProductsPage() {
               {row.type !== "SERVICE" && (
                 <DropdownMenuItem
                   onClick={() => openHistory(row)}
-                  className="cursor-pointer text-xs flex items-center gap-2"
+                  className="cursor-pointer text-xs flex items-center gap-2 min-h-[36px]"
                 >
-                  <History className="w-3.5 h-3.5 text-ink-secondary" />
+                  <History className="w-3.5 h-3.5 text-muted-foreground" />
                   <span>Movement Ledger</span>
                 </DropdownMenuItem>
               )}
@@ -918,20 +1106,22 @@ export default function ProductsPage() {
   ];
 
   const renderMobileCard = (p: Product) => {
-    const qty = p.stockQuantity || 0;
-    const min = p.minStock || 5;
+    const onHand = p.onHand ?? p.stockQuantity ?? 0;
+    const reserved = p.reserved ?? 0;
+    const available = p.available ?? onHand;
+    const min = p.minStock ?? 5;
     const isPhysical = p.type !== "SERVICE";
 
     return (
-      <div className="bg-white border border-border rounded-xl p-4 shadow-sm space-y-3">
+      <div className="bg-card text-card-foreground border border-border rounded-xl p-4 shadow-xs space-y-3">
         <div className="flex items-start justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <h4 className="font-bold text-ink-primary text-base leading-snug">{p.name}</h4>
+              <h4 className="font-bold text-foreground text-base leading-snug">{p.name}</h4>
               {getClassificationBadge(p.type, p.isSaleable)}
             </div>
             {p.sku && (
-              <span className="inline-block mt-1 font-mono text-xs font-semibold px-2 py-0.5 bg-gray-100 rounded border border-border text-ink-primary">
+              <span className="inline-block mt-1 font-mono text-xs font-semibold px-2 py-0.5 bg-muted rounded border border-border text-foreground">
                 {p.sku}
               </span>
             )}
@@ -941,25 +1131,34 @@ export default function ProductsPage() {
 
         <div className="pt-2 border-t border-border grid grid-cols-3 gap-2 text-xs">
           <div>
-            <span className="text-ink-secondary block">Stock</span>
+            <span className="text-muted-foreground block">Avail / On Hand</span>
             {isPhysical ? (
-              <span className={`font-bold text-sm ${qty <= 0 ? "text-red-600" : qty < min ? "text-amber-600" : "text-green-700"}`}>
-                {qty} units
+              <span
+                className={`font-bold text-sm ${
+                  available <= 0
+                    ? "text-red-600 dark:text-red-400"
+                    : available <= min
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-emerald-700 dark:text-emerald-400"
+                }`}
+              >
+                {available} / {onHand}
+                {reserved > 0 ? ` (${reserved} res)` : ""}
               </span>
             ) : (
-              <span className="text-xs text-ink-secondary font-medium italic">N/A</span>
+              <span className="text-xs text-muted-foreground font-medium italic">N/A</span>
             )}
           </div>
 
           <div>
-            <span className="text-ink-secondary block">Rolling WAC</span>
-            <span className="font-semibold text-ink-primary">
+            <span className="text-muted-foreground block">Rolling WAC</span>
+            <span className="font-semibold text-foreground">
               ₹{(p.rollingWACRupees || 0).toFixed(2)}
             </span>
           </div>
 
           <div className="text-right">
-            <span className="text-ink-secondary block">Valuation</span>
+            <span className="text-muted-foreground block">Valuation</span>
             <span className="font-bold text-brand">
               ₹{(p.valuationRupees || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}
             </span>
@@ -967,14 +1166,15 @@ export default function ProductsPage() {
         </div>
 
         <div className="pt-2 border-t border-border flex items-center justify-between gap-2 flex-wrap">
-          {(p.type === "FINISHED_PRODUCT" || p.type === "PHYSICAL_PRODUCT") && (
+          {isPhysical && p.lowStock && p.preferredSupplierId && (
             <Button
               size="sm"
               variant="outline"
-              onClick={() => openProductionModal(p)}
-              className="text-xs text-indigo-700 border-indigo-200"
+              onClick={() => handleCreateDraftPO(p)}
+              disabled={creatingPoId === p.id}
+              className="min-h-[44px] text-xs text-cyan-700 dark:text-cyan-400 border-cyan-500/30"
             >
-              <Hammer className="w-3.5 h-3.5 mr-1" /> Produce
+              <ShoppingCart className="w-3.5 h-3.5 mr-1" /> Draft PO
             </Button>
           )}
           {isPhysical && (
@@ -982,28 +1182,32 @@ export default function ProductsPage() {
               size="sm"
               variant="outline"
               onClick={() => {
-                setSourcingProduct(p);
-                setSourcingData({
-                  quantity: "1",
-                  sourceType: "ONLINE",
-                  unitCost: p.rollingWACRupees ? String(p.rollingWACRupees) : "",
-                  vendorName: "",
-                  purchaseDate: new Date().toISOString().split("T")[0],
-                  initialPaidAmount: "",
-                  paymentMethod: "UPI",
-                  notes: "",
-                });
+                setAdjustingProduct(p);
+                setAdjustData({ type: "ADJUSTMENT", quantityChange: "", notes: "" });
               }}
-              className="text-xs text-emerald-700 border-emerald-300"
+              className="min-h-[44px] text-xs"
             >
-              <PackagePlus className="w-3.5 h-3.5 mr-1" /> Add Stock
+              <SlidersHorizontal className="w-3.5 h-3.5 mr-1" /> Adjust
+            </Button>
+          )}
+          {p.sku && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setLabelProducts([p]);
+                setIsBarcodeLabelsOpen(true);
+              }}
+              className="min-h-[44px] text-xs"
+            >
+              <Barcode className="w-3.5 h-3.5 mr-1" /> Label
             </Button>
           )}
           <Button
             size="sm"
             variant="ghost"
             onClick={() => openEdit(p)}
-            className="text-xs text-ink-secondary"
+            className="min-h-[44px] text-xs text-muted-foreground"
           >
             <Edit3 className="w-3.5 h-3.5 mr-1" /> Edit
           </Button>
@@ -1015,16 +1219,47 @@ export default function ProductsPage() {
   return (
     <div className="space-y-6 w-full max-w-7xl mx-auto">
       {/* 1. Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col gap-3">
         <PageHeader
           title="Inventory & Stock Architecture"
-          description="Material/Component Manufacturing Stock ──► In-House Production ──► Finished Sale Stock"
+          description="On Hand, Reserved, Available, Rolling WAC, Barcode Labels, Camera Scan & Draft PO Replenishment"
+          className="mb-1"
         />
         <div className="flex items-center gap-2 flex-wrap">
           <Button
             variant="outline"
+            onClick={() => setIsScannerOpen(true)}
+            className="min-h-[44px] text-xs font-semibold gap-1.5"
+          >
+            <Camera className="w-4 h-4 text-brand" />
+            Scan Barcode
+          </Button>
+
+          <Button
+            variant="outline"
+            onClick={() => {
+              setLabelProducts(filteredProducts.filter((p) => Boolean(p.sku)).slice(0, 24));
+              setIsBarcodeLabelsOpen(true);
+            }}
+            className="min-h-[44px] text-xs font-semibold gap-1.5"
+          >
+            <Barcode className="w-4 h-4" />
+            Print Labels
+          </Button>
+
+          <Button
+            variant="outline"
+            onClick={() => setIsCsvImportOpen(true)}
+            className="min-h-[44px] text-xs font-semibold gap-1.5"
+          >
+            <Upload className="w-4 h-4" />
+            Import CSV
+          </Button>
+
+          <Button
+            variant="outline"
             onClick={handleOpenProductionBatches}
-            className="h-10 text-xs font-semibold text-indigo-700 border-indigo-200 hover:bg-indigo-50 gap-1.5 shadow-sm"
+            className="min-h-[44px] text-xs font-semibold text-indigo-700 dark:text-indigo-400 border-indigo-500/30 hover:bg-indigo-500/10 gap-1.5"
           >
             <Hammer className="w-4 h-4" />
             Production Batches
@@ -1032,7 +1267,7 @@ export default function ProductsPage() {
 
           <Button
             onClick={() => openProductionModal()}
-            className="h-10 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5 shadow-sm"
+            className="min-h-[44px] text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5 shadow-sm"
           >
             <Hammer className="w-4 h-4" />
             Start Production
@@ -1040,7 +1275,7 @@ export default function ProductsPage() {
 
           <Button
             onClick={() => setIsCreateOpen(true)}
-            className="h-10 text-xs font-semibold bg-brand hover:bg-brand-600 text-white gap-1.5 shadow-sm"
+            className="min-h-[44px] text-xs font-semibold bg-brand hover:bg-brand-600 text-white gap-1.5 shadow-sm"
           >
             <Plus className="w-4 h-4" />
             Add Item
@@ -1077,10 +1312,12 @@ export default function ProductsPage() {
         <StatCard
           title="Low Stock Replenishment"
           value={lowStockCount}
-          subtitle="Items below min threshold"
+          subtitle={lowStockFilterOnly ? "Filtering low stock items (tap to clear)" : "Items at or below reorder threshold"}
           icon={AlertTriangle}
           badge={lowStockCount > 0 ? "Reorder Needed" : "Optimal"}
           badgeVariant={lowStockCount > 0 ? "warning" : "default"}
+          onClick={() => setLowStockFilterOnly((prev) => !prev)}
+          className={lowStockFilterOnly ? "ring-2 ring-amber-500/50" : ""}
         />
       </div>
 
@@ -1246,8 +1483,23 @@ export default function ProductsPage() {
 
             {formData.type !== "SERVICE" && (
               <div>
-                <label className="block text-xs font-semibold text-ink-primary uppercase tracking-wider mb-1">
-                  Initial Opening Stock (Units)
+                <label className="block text-xs font-semibold text-foreground uppercase tracking-wider mb-1">
+                  Reorder Threshold (Min Stock)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={formData.minStock}
+                  onChange={(e) => setFormData({ ...formData, minStock: e.target.value })}
+                  className="w-full min-h-[44px] h-11 px-3.5 text-sm bg-background text-foreground border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                />
+              </div>
+            )}
+
+            {formData.type !== "SERVICE" && (
+              <div>
+                <label className="block text-xs font-semibold text-foreground uppercase tracking-wider mb-1">
+                  Initial Opening Stock
                 </label>
                 <input
                   type="number"
@@ -1255,11 +1507,45 @@ export default function ProductsPage() {
                   value={formData.initialStock}
                   onChange={(e) => setFormData({ ...formData, initialStock: e.target.value })}
                   placeholder="0"
-                  className="w-full h-11 px-3.5 text-sm bg-white border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                  className="w-full min-h-[44px] h-11 px-3.5 text-sm bg-background text-foreground border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
                 />
               </div>
             )}
           </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-foreground uppercase tracking-wider mb-1">
+                Preferred Supplier (Optional)
+              </label>
+              <select
+                value={formData.preferredSupplierId}
+                onChange={(e) => setFormData({ ...formData, preferredSupplierId: e.target.value })}
+                className="w-full min-h-[44px] h-11 px-3 text-sm bg-background text-foreground border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+              >
+                <option value="">-- Select Preferred Supplier --</option>
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-foreground uppercase tracking-wider mb-1">
+                  Default Reorder Qty
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  placeholder="Auto-suggested from Min Stock"
+                  value={formData.reorderQuantity}
+                  onChange={(e) => setFormData({ ...formData, reorderQuantity: e.target.value })}
+                  className="w-full min-h-[44px] h-11 px-3.5 text-sm bg-background text-foreground border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                />
+              </div>
+            </div>
 
           <div>
             <label className="block text-xs font-semibold text-ink-primary uppercase tracking-wider mb-1">
@@ -1748,15 +2034,16 @@ export default function ProductsPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-ink-primary uppercase tracking-wider mb-1">
-              Reason / Reference Notes
+            <label className="block text-xs font-semibold text-foreground uppercase tracking-wider mb-1">
+              Reason / Reference Notes *
             </label>
             <input
               type="text"
+              required
               value={adjustData.notes}
               onChange={(e) => setAdjustData({ ...adjustData, notes: e.target.value })}
-              placeholder="e.g. Annual physical count variance"
-              className="w-full h-11 px-3.5 text-sm bg-white border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+              placeholder="e.g. Annual physical count variance, damaged in test, supplier restock"
+              className="w-full min-h-[44px] h-11 px-3.5 text-sm bg-background text-foreground border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
             />
           </div>
 
@@ -1930,7 +2217,7 @@ export default function ProductsPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-ink-primary uppercase tracking-wider mb-1">
+              <label className="block text-xs font-semibold text-foreground uppercase tracking-wider mb-1">
                 Min Stock Alert Threshold
               </label>
               <input
@@ -1938,7 +2225,41 @@ export default function ProductsPage() {
                 min="0"
                 value={editFormData.minStock}
                 onChange={(e) => setEditFormData({ ...editFormData, minStock: e.target.value })}
-                className="w-full h-11 px-3.5 text-sm bg-white border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                className="w-full min-h-[44px] h-11 px-3.5 text-sm bg-background text-foreground border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-foreground uppercase tracking-wider mb-1">
+                Preferred Supplier
+              </label>
+              <select
+                value={editFormData.preferredSupplierId}
+                onChange={(e) => setEditFormData({ ...editFormData, preferredSupplierId: e.target.value })}
+                className="w-full min-h-[44px] h-11 px-3 text-sm bg-background text-foreground border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+              >
+                <option value="">-- None --</option>
+                {suppliers.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-foreground uppercase tracking-wider mb-1">
+                Default Reorder Qty
+              </label>
+              <input
+                type="number"
+                min="1"
+                placeholder="Auto"
+                value={editFormData.reorderQuantity}
+                onChange={(e) => setEditFormData({ ...editFormData, reorderQuantity: e.target.value })}
+                className="w-full min-h-[44px] h-11 px-3.5 text-sm bg-background text-foreground border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
               />
             </div>
           </div>
@@ -2141,6 +2462,36 @@ export default function ProductsPage() {
         loading={archiveData.loading}
         onConfirm={handleConfirmArchive}
       />
+
+      {/* 15. Barcode Labels Modal (bwip-js) */}
+      <BarcodeLabelModal
+        open={isBarcodeLabelsOpen}
+        onOpenChange={setIsBarcodeLabelsOpen}
+        products={labelProducts}
+      />
+
+      {/* 16. Camera / Handheld Barcode Scanner (@zxing/browser) */}
+      <BarcodeScannerModal
+        open={isScannerOpen}
+        onOpenChange={setIsScannerOpen}
+        onDetected={handleBarcodeDetected}
+      />
+
+      {/* 17. Idempotent CSV Import Wizard (papaparse) */}
+      <ProductCsvImportModal
+        open={isCsvImportOpen}
+        onOpenChange={setIsCsvImportOpen}
+        existingProducts={products}
+        onImported={fetchProducts}
+      />
     </div>
+  );
+}
+
+export default function ProductsPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-sm text-muted-foreground">Loading inventory...</div>}>
+      <ProductsPageInner />
+    </Suspense>
   );
 }

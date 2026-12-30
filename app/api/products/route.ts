@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { createProductWithStock, ProductClassificationType } from "@/lib/stockService";
-import { getProductRollingWACPaise } from "@/lib/costService";
-import { fromPaise, safeMultiplyQuantityByPaise } from "@/lib/money";
+import {
+  enrichProductsWithInventoryMetrics,
+  upsertInventoryMeta,
+  logInventoryAudit,
+} from "@/lib/inventoryMetaService";
 import { requireAuth } from "@/lib/rbac";
 import { z } from "zod";
 
@@ -21,6 +24,7 @@ export async function GET(req: NextRequest) {
     const saleableOnly = searchParams.get("saleable") === "true";
     const search = searchParams.get("search")?.trim();
     const includeValuation = searchParams.get("includeValuation") === "true";
+    const lowStockOnly = searchParams.get("lowStock") === "true";
     const limitParam = searchParams.get("limit");
     const offsetParam = searchParams.get("offset");
 
@@ -77,28 +81,8 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    let formatted = products;
-
-    if (includeValuation) {
-      formatted = await Promise.all(
-        products.map(async (prod) => {
-          if (prod.type === "SERVICE") {
-            return {
-              ...prod,
-              rollingWACRupees: 0,
-              valuationRupees: 0,
-            };
-          }
-          const wacPaise = await getProductRollingWACPaise(prod.id);
-          const valuationPaise = safeMultiplyQuantityByPaise(prod.stockQuantity || 0, wacPaise);
-          return {
-            ...prod,
-            rollingWACRupees: fromPaise(wacPaise),
-            valuationRupees: fromPaise(valuationPaise),
-          };
-        })
-      );
-    }
+    const enriched = await enrichProductsWithInventoryMetrics(products, includeValuation);
+    const formatted = lowStockOnly ? enriched.filter((p) => p.lowStock) : enriched;
 
     return NextResponse.json({ success: true, data: formatted });
   } catch (error: any) {
@@ -156,23 +140,57 @@ export async function POST(req: NextRequest) {
       price = parsedPrice;
     }
 
+    const parsedMinStock =
+      body.minStock !== undefined && body.minStock !== null && body.minStock !== ""
+        ? Math.max(0, parseInt(String(body.minStock), 10) || 0)
+        : 5;
+
     // Auto-generate deterministic SKU and write OPENING stock entry if stock > 0
-    const newProduct = await createProductWithStock({
-      name: body.name.trim(),
-      category: body.category || "General",
-      basePrice: price,
-      pricingMode,
-      taxRate: Number(body.taxRate) || 18,
-      type: productType,
-      isSaleable: body.isSaleable !== undefined ? Boolean(body.isSaleable) : undefined,
-      quantityScale: Number(body.quantityScale) || 1,
-      initialStock: productType !== "SERVICE" ? Number(body.initialStock ?? body.stockQuantity ?? 0) : 0,
-      description: body.description || null,
-      configurationNotes: body.configurationNotes || null,
-      status: body.status || "ACTIVE",
+    const newProduct = await createProductWithStock(
+      {
+        name: body.name.trim(),
+        category: body.category || "General",
+        basePrice: price,
+        pricingMode,
+        taxRate: Number(body.taxRate) || 18,
+        type: productType,
+        isSaleable: body.isSaleable !== undefined ? Boolean(body.isSaleable) : undefined,
+        quantityScale: Number(body.quantityScale) || 1,
+        initialStock: productType !== "SERVICE" ? Number(body.initialStock ?? body.stockQuantity ?? 0) : 0,
+        minStock: parsedMinStock,
+        description: body.description || null,
+        configurationNotes: body.configurationNotes || null,
+        status: body.status || "ACTIVE",
+      },
+      auth.context.userId
+    );
+
+    if (body.preferredSupplierId || body.reorderQuantity) {
+      await upsertInventoryMeta(
+        newProduct.id,
+        {
+          preferredSupplierId: body.preferredSupplierId || null,
+          reorderQuantity: body.reorderQuantity ? Number(body.reorderQuantity) : null,
+        },
+        auth.context.userId
+      );
+    }
+
+    await logInventoryAudit({
+      userId: auth.context.userId,
+      action: "PRODUCT_CREATED",
+      entityId: newProduct.id,
+      newData: {
+        sku: newProduct.sku,
+        name: newProduct.name,
+        type: newProduct.type,
+        minStock: newProduct.minStock,
+        initialStock: newProduct.stockQuantity,
+      },
     });
 
-    return NextResponse.json({ success: true, data: newProduct }, { status: 201 });
+    const [enriched] = await enrichProductsWithInventoryMetrics([newProduct], true);
+    return NextResponse.json({ success: true, data: enriched }, { status: 201 });
   } catch (error: any) {
     console.error("POST Product Error:", error);
     if (error instanceof z.ZodError) {

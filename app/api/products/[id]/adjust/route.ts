@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adjustStock, StockMovementType } from "@/lib/stockService";
+import { logInventoryAudit } from "@/lib/inventoryMetaService";
 import { requireAuth } from "@/lib/rbac";
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
@@ -12,7 +13,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
     const qty = Number(quantityChange);
     if (isNaN(qty) || qty === 0) {
-      return NextResponse.json({ success: false, error: "Valid non-zero quantity change is required" }, { status: 400 });
+      return NextResponse.json(
+        { success: false, error: "Valid non-zero quantity change is required" },
+        { status: 400 }
+      );
     }
 
     if (type === "SALE") {
@@ -30,20 +34,46 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       );
     }
 
-    const result = await adjustStock({
-      productId: params.id,
-      quantityChange: qty,
-      type,
-      notes: notes || `Manual ${type}`,
-      isBilling: false,
+    const cleanReason = typeof notes === "string" ? notes.trim() : "";
+    if (!cleanReason) {
+      return NextResponse.json(
+        { success: false, error: "Reason / notes is required for stock entry or adjustment" },
+        { status: 400 }
+      );
+    }
+
+    const result = await adjustStock(
+      {
+        productId: params.id,
+        quantityChange: qty,
+        type,
+        notes: cleanReason,
+        isBilling: false,
+      },
+      auth.context.userId
+    );
+
+    await logInventoryAudit({
+      userId: auth.context.userId,
+      action: "STOCK_ADJUSTED",
+      entityId: params.id,
+      newData: {
+        movementType: type,
+        quantityChange: qty,
+        newBalance: result.updatedProduct.stockQuantity,
+        notes: cleanReason,
+        userName: auth.context.name || auth.context.email,
+      },
     });
 
     return NextResponse.json({ success: true, data: result });
   } catch (error: any) {
     console.error("POST Adjust Stock Error:", error);
-    const status = error.message?.includes("Insufficient stock") || error.message?.includes("Services do not track")
-      ? 400
-      : 500;
+    const status =
+      error.message?.includes("Insufficient stock") ||
+      error.message?.includes("Services do not track")
+        ? 400
+        : 500;
     return NextResponse.json({ success: false, error: error.message }, { status });
   }
 }

@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { normalizeProductName } from "@/lib/productUtils";
+import {
+  enrichProductsWithInventoryMetrics,
+  upsertInventoryMeta,
+  logInventoryAudit,
+} from "@/lib/inventoryMetaService";
 import { requireAuth } from "@/lib/rbac";
 
 // GET /api/products/[id]
@@ -24,7 +29,8 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       return NextResponse.json({ success: false, error: "Product not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ success: true, data: product });
+    const [enriched] = await enrichProductsWithInventoryMetrics([product], true);
+    return NextResponse.json({ success: true, data: enriched });
   } catch (error: any) {
     console.error("Fetch product error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -56,6 +62,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       pricingMode,
       configurationNotes,
       status,
+      preferredSupplierId,
+      reorderQuantity,
     } = body;
 
     const dataToUpdate: any = {};
@@ -86,7 +94,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
     if (category !== undefined) dataToUpdate.category = category;
     if (description !== undefined) dataToUpdate.description = description ? description.trim() : null;
-    if (minStock !== undefined) dataToUpdate.minStock = parseInt(minStock) || 0;
+    if (minStock !== undefined) {
+      dataToUpdate.minStock = Math.max(0, parseInt(String(minStock), 10) || 0);
+    }
     if (configurationNotes !== undefined) dataToUpdate.configurationNotes = configurationNotes ? configurationNotes.trim() : null;
     if (status !== undefined) dataToUpdate.status = status;
 
@@ -106,7 +116,32 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       data: dataToUpdate,
     });
 
-    return NextResponse.json({ success: true, data: updated });
+    if (preferredSupplierId !== undefined || reorderQuantity !== undefined) {
+      await upsertInventoryMeta(
+        params.id,
+        {
+          preferredSupplierId: preferredSupplierId !== undefined ? preferredSupplierId : undefined,
+          reorderQuantity: reorderQuantity !== undefined ? Number(reorderQuantity) : undefined,
+        },
+        auth.context.userId
+      );
+    }
+
+    await logInventoryAudit({
+      userId: auth.context.userId,
+      action: "PRODUCT_UPDATED",
+      entityId: params.id,
+      oldData: {
+        name: existing.name,
+        minStock: existing.minStock,
+        basePrice: existing.basePrice,
+        status: existing.status,
+      },
+      newData: { ...dataToUpdate, preferredSupplierId, reorderQuantity },
+    });
+
+    const [enriched] = await enrichProductsWithInventoryMetrics([updated], true);
+    return NextResponse.json({ success: true, data: enriched });
   } catch (error: any) {
     console.error("Update product error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -140,6 +175,13 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
         where: { id: params.id },
         data: { status: "ARCHIVED" },
       });
+      await logInventoryAudit({
+        userId: auth.context.userId,
+        action: "PRODUCT_ARCHIVED",
+        entityId: params.id,
+        oldData: { status: product.status },
+        newData: { status: "ARCHIVED", sku: product.sku },
+      });
       return NextResponse.json({
         success: true,
         data: archived,
@@ -149,6 +191,12 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
 
     // Otherwise, safe to permanently delete
     await prisma.product.delete({ where: { id: params.id } });
+    await logInventoryAudit({
+      userId: auth.context.userId,
+      action: "PRODUCT_DELETED",
+      entityId: params.id,
+      oldData: { sku: product.sku, name: product.name },
+    });
     return NextResponse.json({ success: true, data: null, message: "Product deleted successfully" });
   } catch (error: any) {
     console.error("Delete product error:", error);

@@ -60,24 +60,24 @@ export function StatCard({
         className
       )}
     >
-      <div className="flex items-start justify-between gap-1.5 sm:gap-2">
+      <div className="flex items-start justify-between gap-2">
         <div className="flex-1 min-w-0">
-          <p className="text-[10.5px] sm:text-xs font-semibold uppercase tracking-normal text-muted-foreground mb-1 truncate" title={title}>
+          <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1 leading-snug" title={title}>
             {title}
           </p>
-          <p className="text-base sm:text-lg xl:text-2xl font-bold text-foreground tracking-tight truncate" title={String(value)}>
+          <p className="text-xl sm:text-2xl font-bold text-foreground tracking-tight leading-tight break-words" title={String(value)}>
             {value}
           </p>
           {subtitle && (
-            <p className="text-[11px] sm:text-xs text-muted-foreground mt-1 font-normal line-clamp-1" title={subtitle}>
+            <p className="text-[11px] sm:text-xs text-muted-foreground mt-1 font-normal leading-snug" title={subtitle}>
               {subtitle}
             </p>
           )}
         </div>
 
         {Icon && (
-          <div className="p-1.5 sm:p-2 rounded-xl bg-muted/60 border border-border shrink-0 text-brand ml-1">
-            <Icon className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+          <div className="p-2 rounded-xl bg-muted/60 border border-border shrink-0 text-brand">
+            <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
         )}
       </div>

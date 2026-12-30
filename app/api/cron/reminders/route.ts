@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { processAllEligibleReminders } from "@/lib/reminderService";
+import { processFixedExpenseReminders } from "@/lib/fixedExpenseService";
 
 export const revalidate = 0;
 
@@ -46,11 +47,17 @@ async function handleCronRequest(req: NextRequest) {
   }
 
   try {
-    const summary = await processAllEligibleReminders({ maxBatch: 100 });
+    const [invoiceSummary, fixedExpensesSummary] = await Promise.all([
+      processAllEligibleReminders({ maxBatch: 100 }),
+      processFixedExpenseReminders(),
+    ]);
     return NextResponse.json({
       success: true,
       timestamp: new Date().toISOString(),
-      summary,
+      summary: {
+        ...invoiceSummary,
+        fixedExpenses: fixedExpensesSummary,
+      },
     });
   } catch (error: any) {
     console.error("[Cron Reminder Error]:", error);

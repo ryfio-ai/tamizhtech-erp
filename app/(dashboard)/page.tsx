@@ -61,12 +61,15 @@ export default function DashboardPage() {
   const router = useRouter();
   const [selectedRange, setSelectedRange] = useState<DashboardPeriod>("fy");
   const [comparePeriod, setComparePeriod] = useState(true);
-  const [customStartDate, setCustomStartDate] = useState(() => {
-    const d = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000);
-    return d.toISOString().split("T")[0];
-  });
-  const [customEndDate, setCustomEndDate] = useState(() => getISTTodayString());
+  const [customStartDate, setCustomStartDate] = useState("");
+  const [customEndDate, setCustomEndDate] = useState("");
   const [appliedCustom, setAppliedCustom] = useState<{ start: string; end: string } | null>(null);
+
+  React.useEffect(() => {
+    const d = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000);
+    setCustomStartDate(d.toISOString().split("T")[0]);
+    setCustomEndDate(getISTTodayString());
+  }, []);
 
   const queryFilters: DashboardFilterParams = useMemo(() => {
     if (selectedRange === "custom" && appliedCustom) {
@@ -131,6 +134,9 @@ export default function DashboardPage() {
   const newLeadsCount = stats?.newLeadsCount ?? 0;
   const totalStockValue = stats?.totalStockValue ?? 0;
   const lowStockCount = stats?.lowStockCount ?? 0;
+  const fixedPendingAmount = stats?.fixedExpensesPendingAmount ?? 0;
+  const fixedPendingCount = stats?.fixedExpensesPendingCount ?? 0;
+  const fixedOverdueCount = stats?.fixedExpensesOverdueCount ?? 0;
   const comp = stats?.comparison;
 
   const recentBills = stats?.recentBills || [];
@@ -188,8 +194,8 @@ export default function DashboardPage() {
 
       {/* 2. IST & Financial Year Filter Bar */}
       <div className="bg-card p-3.5 sm:p-4 rounded-2xl border border-border shadow-xs space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground pr-2 border-r border-border shrink-0">
               <Calendar className="w-3.5 h-3.5 text-brand" />
               <span>IST Period:</span>
@@ -203,7 +209,7 @@ export default function DashboardPage() {
                   onClick={() => handleSelectPreset(preset.id)}
                   type="button"
                   className={cn(
-                    "px-3 min-h-[40px] py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap shrink-0",
+                    "px-3 min-h-[38px] py-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap shrink-0",
                     isActive
                       ? "bg-brand text-white font-semibold shadow-xs"
                       : "bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground"
@@ -219,13 +225,13 @@ export default function DashboardPage() {
               title="Refresh metrics"
               aria-label="Refresh dashboard metrics"
               type="button"
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-brand hover:bg-muted transition-all shrink-0 ml-1"
+              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-brand hover:bg-muted transition-all shrink-0 ml-auto"
             >
               <RefreshCw className={cn("w-4 h-4", isFetching && "animate-spin text-brand")} />
             </button>
           </div>
 
-          <div className="flex items-center gap-2 text-xs text-muted-foreground self-start lg:self-auto shrink-0 flex-wrap">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground flex-wrap pt-2 border-t border-border/60">
             <label className="inline-flex items-center gap-2 px-2.5 py-1.5 min-h-[36px] rounded-lg border border-border bg-muted/40 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -309,8 +315,8 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {/* 3. All 7 Clickable Executive KPI Cards (DB Aggregated, Excludes Draft & Cancelled Invoices) */}
-      <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3 sm:gap-4">
+      {/* 3. Clickable Executive KPI Cards (DB Aggregated, Excludes Draft & Cancelled Invoices) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           title="Invoiced"
           value={formatCurrency(billsAmount)}
@@ -385,7 +391,16 @@ export default function DashboardPage() {
           badge={lowStockCount > 0 ? "Replenish" : "Healthy"}
           badgeVariant={lowStockCount > 0 ? "danger" : "success"}
           onClick={() => router.push("/products?lowStock=true")}
-          className="col-span-2 md:col-span-1"
+        />
+
+        <StatCard
+          title="Fixed Bills Due"
+          value={formatCurrency(fixedPendingAmount)}
+          subtitle={`${fixedPendingCount} recurring due${fixedOverdueCount > 0 ? ` (${fixedOverdueCount} overdue)` : ""}`}
+          icon={CalendarClock}
+          badge={fixedOverdueCount > 0 ? `${fixedOverdueCount} Overdue` : fixedPendingCount > 0 ? "Due Soon" : "Clear"}
+          badgeVariant={fixedOverdueCount > 0 ? "danger" : fixedPendingCount > 0 ? "warning" : "success"}
+          onClick={() => router.push("/finance/fixed-expenses")}
         />
       </div>
 

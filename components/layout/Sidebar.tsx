@@ -115,6 +115,7 @@ export function Sidebar({
         { name: "Follow-ups", href: "/followups", icon: CalendarClock, badge: overdueCount },
         { name: "Projects", href: "/projects", icon: Briefcase },
         { name: "Expenses", href: "/finance", icon: Banknote },
+        { name: "Fixed Expenses", href: "/finance/fixed-expenses", icon: CalendarClock },
         { name: "Reports", href: "/reports", icon: BarChart3 },
       ],
     },

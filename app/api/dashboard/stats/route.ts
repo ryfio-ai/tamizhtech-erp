@@ -5,6 +5,7 @@ import { fromPaise } from "@/lib/money";
 import { requireAuth } from "@/lib/rbac";
 import { getDashboardISTPeriod } from "@/lib/time";
 import { enrichProductsWithInventoryMetrics } from "@/lib/inventoryMetaService";
+import { getFixedExpensesPendingSummary } from "@/lib/fixedExpenseService";
 
 export const revalidate = 0;
 
@@ -71,6 +72,7 @@ export async function GET(req: NextRequest) {
       recentClientsRaw,
       upcomingFollowUpsRaw,
       totalCustomers,
+      fixedExpensesPending,
     ] = await Promise.all([
       // 1a. Invoiced in current period (STRICTLY exclude DRAFT and CANCELLED)
       db
@@ -446,6 +448,7 @@ export async function GET(req: NextRequest) {
       }),
 
       prisma.client.count(),
+      getFixedExpensesPendingSummary(),
     ]);
 
     // Enrich inventory across ALL physical product types (RAW_MATERIAL, COMPONENT, FINISHED_PRODUCT, CONSUMABLE, PHYSICAL_PRODUCT)
@@ -601,6 +604,9 @@ export async function GET(req: NextRequest) {
         lowStockCount,
         totalProducts: products.length,
         totalCustomers,
+        fixedExpensesPendingAmount: fixedExpensesPending.pendingAmount,
+        fixedExpensesPendingCount: fixedExpensesPending.pendingCount,
+        fixedExpensesOverdueCount: fixedExpensesPending.overdueCount,
         ...(compare
           ? {
               comparison: {

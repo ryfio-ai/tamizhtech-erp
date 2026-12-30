@@ -91,6 +91,9 @@ export interface DashboardStats {
   lowStockCount: number;
   totalProducts: number;
   totalCustomers: number;
+  fixedExpensesPendingAmount?: number;
+  fixedExpensesPendingCount?: number;
+  fixedExpensesOverdueCount?: number;
   comparison?: DashboardComparison;
   charts: {
     revenueVsCollections: RevenueCollectionsPoint[];

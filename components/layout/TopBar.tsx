@@ -21,6 +21,7 @@ const getPageContext = (pathname: string | null) => {
   if (pathname.startsWith("/orders")) return { section: "Sales", title: "Sales Orders" };
   if (pathname.startsWith("/invoices")) return { section: "Finance", title: "Invoices" };
   if (pathname.startsWith("/payments")) return { section: "Finance", title: "Payments" };
+  if (pathname.startsWith("/finance/fixed-expenses")) return { section: "Finance", title: "Fixed Expenses" };
   if (pathname.startsWith("/finance")) return { section: "Finance", title: "Expenses" };
   if (pathname.startsWith("/products")) return { section: "Operations", title: "Products & Stock" };
   if (pathname.startsWith("/projects")) return { section: "Operations", title: "Projects" };

@@ -37,7 +37,11 @@ export function StatusBadge({ status, className }: StatusBadgeProps) {
       case "PLANNING":
       case "ISSUED":
       case "DRAFT":
+      case "DUE":
         return "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25";
+
+      case "UPCOMING":
+        return "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/25";
 
       // Red: Overdue / Cancelled / Failed / Reversed / Lost
       case "OVERDUE":

@@ -235,8 +235,13 @@ function FinanceContent() {
            >
              <RefreshCw className="w-5 h-5" />
            </button>
+           <Link href="/finance/fixed-expenses" className="flex-1 sm:flex-none">
+             <Button size="sm" variant="outline" className="w-full gap-2 min-h-[44px]">
+                <Receipt className="w-4 h-4 text-brand" /> Fixed Bills
+             </Button>
+           </Link>
            <Link href="/invoices/new" className="flex-1 sm:flex-none">
-             <Button size="sm" variant="outline" className="w-full gap-2 min-h-[40px]">
+             <Button size="sm" variant="outline" className="w-full gap-2 min-h-[44px]">
                 <Receipt className="w-4 h-4" /> New Invoice
              </Button>
            </Link>

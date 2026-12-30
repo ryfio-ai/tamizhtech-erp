@@ -122,6 +122,7 @@ const NAVIGATION_SECTIONS = [
   { label: "Delivery Challans", href: "/challans" },
   { label: "Payments", href: "/payments" },
   { label: "Finance & Expenses", href: "/finance" },
+  { label: "Monthly Fixed Expenses", href: "/finance/fixed-expenses" },
   { label: "Reports", href: "/reports" },
 ];
 

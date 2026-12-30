@@ -76,6 +76,7 @@ export function MobileMoreDrawer({ open, onOpenChange }: MobileMoreDrawerProps) 
         { label: "Follow-ups", href: "/followups", icon: CalendarClock, desc: "Pending calls & visits" },
         { label: "Projects", href: "/projects", icon: Briefcase, desc: "Active robotics work" },
         { label: "Expenses", href: "/finance", icon: Banknote, desc: "Operational expenses & ledger" },
+        { label: "Fixed Expenses", href: "/finance/fixed-expenses", icon: CalendarClock, desc: "Monthly rent, EB, cloud & SaaS bills" },
         {
           label: "Students & Employees",
           href: peopleEnabled ? "/people" : "/hr",

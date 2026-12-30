@@ -232,11 +232,11 @@ export const DEFAULT_LETTER_SETTINGS: Omit<
   companyNameBody: "Tamizh Tech Private Limited",
   cin: "U28299TZ2026PTC041878",
   registeredOfficeAddress:
-    "DNo 14/34, Kalarpatti, Idappadi, Salem, Tamil Nadu, India, 637101",
+    "DNo 14/34, Kalarpatti, Idappadi, Salem, Tamil Nadu 637101, India",
   communicationAddress:
-    "Thiruchendur Gdn Rd, Kurumbapalayam, Coimbatore, Tamil Nadu 641107",
+    "Unit 1 - Sri Vari Garden, 18, 3rd Cross, Kurumbapalayam, Coimbatore, Tamil Nadu 641107",
   website: "www.tamizhtech.in",
-  email: "office@tamizhtech.in",
+  email: "tamizhtechpvtltd@gmail.com",
   phone: "+91 81480 45030",
   verifyBaseUrl: DEFAULT_VERIFY_BASE_URL,
   prefixesByType: { ...DEFAULT_PREFIX_BY_TYPE },

@@ -542,15 +542,48 @@ async function runTests() {
   assert(DPI_300_HEIGHT === 3508);
   console.log(`[PASS] BOTH fixed 55x18mm signature boxes & aligned name baselines verified (leftNameY=${leftCol.nameMinY}, rightNameY=${rightCol.nameMinY}, diff=0px)`);
 
-  // 11. Custom Letterhead PDF (manual content) + default Registered/Corporate addresses
+  // 11. Custom Letterhead PDF (manual content) + Official TAMIZH TECH PRIVATE LIMITED.pdf template & double rule
   assert(
     DEFAULT_LETTER_SETTINGS.registeredOfficeAddress.includes("14/34, Kalarpatti, Idappadi, Salem"),
     "Default Registered Office Address must match Salem incorporation address"
   );
   assert(
-    DEFAULT_LETTER_SETTINGS.communicationAddress.includes("Thiruchendur Gdn Rd, Kurumbapalayam"),
-    "Default Corporate Working Office must match Coimbatore address"
+    DEFAULT_LETTER_SETTINGS.communicationAddress.includes("Unit 1 - Sri Vari Garden"),
+    "Default Corporate Working Office must match official letterhead Unit 1 - Sri Vari Garden address"
   );
+  assert.strictEqual(
+    DEFAULT_LETTER_SETTINGS.email,
+    "tamizhtechpvtltd@gmail.com",
+    "Default letterhead email must match official letterhead PDF"
+  );
+
+  // Verify double header rule (thick orange bar + thin navy bar beneath) on BOTH official & custom letterhead pages
+  const inspectHeaderRule = (rgbBuf: Uint8Array, label: string) => {
+    const sampleX = 1240; // center of page width (2480 / 2)
+    let orangeRows = 0;
+    let navyRowsAfterOrange = 0;
+    let firstOrangeY = -1;
+    let firstNavyY = -1;
+    for (let y = 320; y < 520; y++) {
+      const i = (y * DPI_300_WIDTH + sampleX) * 3;
+      const r = rgbBuf[i], g = rgbBuf[i + 1], b = rgbBuf[i + 2];
+      const isOrange = r > 200 && g > 90 && g < 160 && b < 80;
+      const isNavy = r < 60 && g < 75 && b > 45 && b < 110;
+      if (isOrange) {
+        if (firstOrangeY === -1) firstOrangeY = y;
+        orangeRows++;
+      } else if (isNavy && firstOrangeY !== -1 && y > firstOrangeY + 12) {
+        if (firstNavyY === -1) firstNavyY = y;
+        navyRowsAfterOrange++;
+      }
+    }
+    assert(orangeRows >= 10, `${label}: missing thick orange header bar (rows=${orangeRows})`);
+    assert(navyRowsAfterOrange >= 4, `${label}: missing navy double-rule bar under orange bar (rows=${navyRowsAfterOrange})`);
+    assert(firstNavyY - firstOrangeY >= 14 && firstNavyY - firstOrangeY <= 26, `${label}: unexpected double-rule spacing (${firstNavyY - firstOrangeY}px)`);
+  };
+
+  inspectHeaderRule(bothRgb, "Official letter BOTH layout");
+
   const customPages = renderCustomLetterheadToRgbBuffers({
     company,
     logoDataUri,
@@ -567,6 +600,8 @@ async function runTests() {
     includeQr: false,
   });
   assert(customPages.length >= 2, "Expected long custom content to paginate cleanly onto multiple pages");
+  inspectHeaderRule(customPages[0], "Custom Letterhead page 1");
+  inspectHeaderRule(customPages[1], "Custom Letterhead page 2");
   const customPdf = buildCustomLetterheadPdf({
     company,
     logoDataUri,

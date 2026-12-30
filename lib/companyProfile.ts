@@ -32,9 +32,9 @@ export interface CompanySettings {
 }
 
 export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
-  companyName: "Tamizh Tech Robotics Company",
-  legalName: "Tamizh Tech Robotics Company",
-  cin: "",
+  companyName: "TAMIZH TECH PRIVATE LIMITED",
+  legalName: "TAMIZH TECH PRIVATE LIMITED",
+  cin: "U28299TZ2026PTC041878",
   pan: "",
   gstRegistered: false,
   gstRegisteredFrom: "",

@@ -67,7 +67,7 @@ export async function POST(
     const totalFormatted = fromPaise(invoice.total).toLocaleString("en-IN", { minimumFractionDigits: 2 });
     const balanceFormatted = fromPaise(invoice.balance).toLocaleString("en-IN", { minimumFractionDigits: 2 });
 
-    const emailCompany = documentData.company.companyName || "Tamizh Tech Robotics Company";
+    const emailCompany = documentData.company.companyName || "TAMIZH TECH PRIVATE LIMITED";
     const emailCinLine = documentData.company.cin
       ? `<p style="margin: 4px 0 0 0; color: #CBD5E1; font-size: 11px;">CIN: ${documentData.company.cin}</p>`
       : "";

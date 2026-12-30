@@ -21,8 +21,10 @@ import {
   MapPin,
   FileCheck,
   Send,
+  Trash2,
   X
 } from "lucide-react";
+import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 
@@ -44,6 +46,7 @@ interface InboundSubmission {
   payload: any;
   attachmentMetadata: any;
   clientId: string | null;
+  leadId?: string | null;
   client?: { id: string; clientCode: string; name: string } | null;
   sheetSyncStatus: "PENDING" | "SYNCED" | "FAILED" | "SKIPPED";
   sheetSyncedAt: string | null;
@@ -67,6 +70,9 @@ const VALID_TRANSITIONS: Record<string, string[]> = {
 };
 
 export default function SubmissionsPage() {
+  const { data: session } = useSession();
+  const canDelete = (session?.user as any)?.role === "SUPER_ADMIN";
+
   const [activeTab, setActiveTab] = useState<string>("ALL");
   const [submissions, setSubmissions] = useState<InboundSubmission[]>([]);
   const [loading, setLoading] = useState(true);
@@ -74,6 +80,8 @@ export default function SubmissionsPage() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [syncFilter, setSyncFilter] = useState("ALL");
   const [selectedSubmission, setSelectedSubmission] = useState<InboundSubmission | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<InboundSubmission | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [counts, setCounts] = useState<Record<string, number>>({
     TOTAL: 0,
@@ -202,6 +210,31 @@ export default function SubmissionsPage() {
       toast.error(err.message || "Retry error");
     } finally {
       setActionLoading(false);
+    }
+  };
+
+  const confirmDeleteSubmission = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const res = await fetch(`/api/submissions/${deleteTarget.id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success(data.message || `Deleted ${deleteTarget.submissionNo}`);
+        if (selectedSubmission?.id === deleteTarget.id) {
+          setSelectedSubmission(null);
+        }
+        setDeleteTarget(null);
+        await fetchSubmissions();
+      } else {
+        toast.error(data.error || "Could not delete submission");
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Network error deleting submission");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -411,9 +444,25 @@ export default function SubmissionsPage() {
 
                 <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
                   <span>{format(new Date(sub.createdAt), "dd MMM yyyy, HH:mm")}</span>
-                  <span className="text-brand font-semibold inline-flex items-center gap-1">
-                    View Details <ChevronRight className="w-3.5 h-3.5" />
-                  </span>
+                  <div className="flex items-center gap-3">
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteTarget(sub);
+                        }}
+                        aria-label={`Delete ${sub.submissionNo}`}
+                        className="inline-flex items-center gap-1 text-rose-600 hover:text-rose-700 font-semibold py-1"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Delete
+                      </button>
+                    )}
+                    <span className="text-brand font-semibold inline-flex items-center gap-1">
+                      View Details <ChevronRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
                 </div>
               </div>
             );
@@ -492,9 +541,25 @@ export default function SubmissionsPage() {
                         {format(new Date(sub.createdAt), "dd MMM yyyy, HH:mm")}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <span className="text-brand hover:text-brand-dark inline-flex items-center gap-1 font-medium text-xs">
-                          View <ChevronRight className="w-3.5 h-3.5" />
-                        </span>
+                        <div className="inline-flex items-center justify-end gap-2">
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDeleteTarget(sub);
+                              }}
+                              title="Delete submission"
+                              aria-label={`Delete ${sub.submissionNo}`}
+                              className="p-1.5 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50 transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                          <span className="text-brand hover:text-brand-dark inline-flex items-center gap-1 font-medium text-xs">
+                            View <ChevronRight className="w-3.5 h-3.5" />
+                          </span>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -524,12 +589,25 @@ export default function SubmissionsPage() {
                   {format(new Date(selectedSubmission.createdAt), "PPPP 'at' p")}
                 </p>
               </div>
-              <button
-                onClick={() => setSelectedSubmission(null)}
-                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                {canDelete && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(selectedSubmission)}
+                    disabled={actionLoading}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete
+                  </button>
+                )}
+                <button
+                  onClick={() => setSelectedSubmission(null)}
+                  className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             {/* Drawer Body */}
@@ -761,6 +839,85 @@ export default function SubmissionsPage() {
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-submission-title"
+        >
+          <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 max-w-md w-full max-h-[90vh] overflow-y-auto p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5 text-rose-600" />
+                </div>
+                <div>
+                  <h3 id="delete-submission-title" className="text-base font-bold text-gray-900">
+                    Delete Inbound Submission?
+                  </h3>
+                  <p className="text-xs font-mono font-semibold text-gray-600 mt-0.5">
+                    {deleteTarget.submissionNo}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => !deleting && setDeleteTarget(null)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-gray-900">{deleteTarget.name}</span>
+                {getTypeBadge(deleteTarget.type)}
+              </div>
+              <div className="text-gray-600">
+                {deleteTarget.mobile || deleteTarget.email || "No contact info"}
+                {deleteTarget.company ? ` • ${deleteTarget.company}` : ""}
+              </div>
+              <div className="text-gray-500">
+                {format(new Date(deleteTarget.createdAt), "dd MMM yyyy, HH:mm")}
+              </div>
+            </div>
+
+            {deleteTarget.clientId || deleteTarget.leadId ? (
+              <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 text-xs">
+                This submission is already linked to an ERP Customer or Lead and cannot be deleted.
+              </div>
+            ) : (
+              <p className="text-xs text-gray-600 leading-relaxed">
+                This permanently removes the submission record, its email/sync event logs, audit history, and any uploaded resume. Reference number <span className="font-mono font-semibold">{deleteTarget.submissionNo}</span> will not be reused automatically.
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+                className="px-4 py-2 text-xs font-semibold text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 min-h-[40px]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteSubmission}
+                disabled={deleting || Boolean(deleteTarget.clientId || deleteTarget.leadId)}
+                className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg min-h-[40px] inline-flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {deleting ? "Deleting..." : "Delete Permanently"}
+              </button>
             </div>
           </div>
         </div>

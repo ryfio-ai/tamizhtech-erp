@@ -963,43 +963,57 @@ function drawHeaderAndBackground(
     );
   }
 
-  // 5. Header: ~22 mm logo left + navy company name + grey CIN/addr/contact + orange 1.5 pt divider
+  // 5. Header matching official TAMIZH TECH PRIVATE LIMITED.pdf template:
+  // Circular logo left + bold dark header + muted charcoal CIN/Working Address/Contact + double rule (Orange + Navy)
   const marginL = 155;
   const contentW = canvas.width - 2 * marginL; // 2170
-  const logoPx = 260; // ~22 mm at 300 DPI
-  let headerBottomY = 345;
+  const logoPx = 300; // ~25.4 mm at 300 DPI matching official template proportion
+  const headerMetaColor: RgbColor = [55, 65, 81];
+  let headerBottomY = 365;
 
   if (logoDataUri) {
-    const res = canvas.drawPngImage(logoDataUri, marginL, 95, logoPx, undefined, 1);
-    headerBottomY = Math.max(headerBottomY, 95 + res.drawnH);
+    const res = canvas.drawPngImage(logoDataUri, marginL, 88, logoPx, undefined, 1);
+    headerBottomY = Math.max(headerBottomY, 88 + res.drawnH);
   }
 
-  const rightX = marginL + logoPx + 48;
-  canvas.drawText(company.companyNameHeader, rightX, 168, 78, COL_NAVY, true);
-  canvas.drawText(`CIN: ${company.cin}`, rightX, 224, 36, COL_GREY, false);
+  const rightX = marginL + logoPx + 50;
+  const rightMaxW = contentW - (rightX - marginL);
+  let titlePx = 84;
+  while (titlePx > 56 && canvas.measureText(company.companyNameHeader, titlePx, true) > rightMaxW) {
+    titlePx -= 2;
+  }
+  canvas.drawText(company.companyNameHeader, rightX, 162, titlePx, COL_DARK, true);
+  canvas.drawText(`CIN: ${company.cin}`, rightX, 224, 39, headerMetaColor, false);
   const addrEndY = drawPlainWrapped(
     canvas,
     company.communicationAddress,
     rightX,
-    272,
-    contentW - (rightX - marginL),
-    35,
-    44,
-    COL_GREY,
+    276,
+    rightMaxW,
+    37,
+    45,
+    headerMetaColor,
     false
   );
-  canvas.drawText(
-    [company.website, company.email, company.phone].filter(Boolean).join(" | "),
+  const contactText = [company.website, company.email, company.phone].filter(Boolean).join(" | ");
+  const contactY = Math.max(330, addrEndY + 6);
+  const contactEndY = drawPlainWrapped(
+    canvas,
+    contactText,
     rightX,
-    Math.max(320, addrEndY),
-    35,
-    COL_GREY,
+    contactY,
+    rightMaxW,
+    37,
+    44,
+    headerMetaColor,
     false
   );
 
-  const ruleY = Math.max(headerBottomY, 345) + 18;
-  canvas.fillRect(marginL, ruleY, contentW, 6, COL_ORANGE);
-  return ruleY;
+  const orangeRuleY = Math.max(headerBottomY, contactEndY - 8) + 22;
+  canvas.fillRect(marginL, orangeRuleY, contentW, 12, COL_ORANGE);
+  const navyRuleY = orangeRuleY + 18; // 6 px clean gap between orange and navy bars
+  canvas.fillRect(marginL, navyRuleY, contentW, 5, COL_NAVY);
+  return navyRuleY + 5;
 }
 
 function drawFooter(
@@ -1026,7 +1040,7 @@ function drawFooter(
     contentW,
     31,
     38,
-    COL_GREY,
+    [55, 65, 81],
     false,
     "center"
   );

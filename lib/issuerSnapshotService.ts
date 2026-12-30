@@ -80,6 +80,8 @@ export function getDocumentTitle(docType: IssuerDocType, gstRegistered: boolean)
   return "DELIVERY CHALLAN";
 }
 
+const LEGACY_COMPANY_NAME = "Tamizh Tech Robotics Company";
+
 export function buildLegacyIdentitySnapshot(
   docType: IssuerDocType,
   opts?: { gstRegistered?: boolean; gstRate?: number }
@@ -87,8 +89,8 @@ export function buildLegacyIdentitySnapshot(
   const gstRegistered = opts?.gstRegistered ?? true;
   const gstRate = Number(opts?.gstRate ?? 0);
   return {
-    companyName: DEFAULT_COMPANY_SETTINGS.companyName,
-    legalName: DEFAULT_COMPANY_SETTINGS.companyName,
+    companyName: LEGACY_COMPANY_NAME,
+    legalName: LEGACY_COMPANY_NAME,
     cin: "",
     gstin: "",
     pan: "",

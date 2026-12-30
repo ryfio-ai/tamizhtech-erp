@@ -215,3 +215,25 @@ export async function cleanupExpiredUploads(): Promise<{ cleanedCount: number }>
 
   return { cleanedCount };
 }
+
+/**
+ * Deletes an attachment from Vercel Blob / local fallback storage and clears PendingAttachment.
+ */
+export async function deletePrivateAttachment(storageKey: string): Promise<void> {
+  const safeKey = path.basename(storageKey || "");
+  if (!safeKey) return;
+
+  const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
+  if (blobToken) {
+    await del(`resumes/${safeKey}`, { token: blobToken }).catch((e: any) => {
+      console.warn(`[BLOB_DELETE_WARN] Could not delete resumes/${safeKey}:`, e?.message);
+    });
+  }
+
+  const filePath = path.join(FALLBACK_STORAGE_DIR, safeKey);
+  await fs.unlink(filePath).catch(() => {});
+
+  await prisma.pendingAttachment
+    .deleteMany({ where: { storageKey: safeKey } })
+    .catch(() => {});
+}

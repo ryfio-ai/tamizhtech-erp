@@ -66,7 +66,7 @@ export function AppShell({ children }: AppShellProps) {
       <div
         className={cn(
           "flex-1 flex flex-col min-w-0 w-full transition-all duration-200",
-          collapsed ? "md:ml-[72px]" : "md:ml-64"
+          collapsed ? "md:pl-[72px]" : "md:pl-64"
         )}
       >
         {/* Top Header */}

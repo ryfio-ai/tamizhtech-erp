@@ -110,6 +110,27 @@
   :focus-visible {
     @apply outline-none ring-2 ring-[#FF6B00]/40 ring-offset-1;
   }
+
+  /* Zero-specificity dark mode harmonization for legacy ERP screens (never overrides print views or explicit classes) */
+  :where(.dark main .bg-white):not(.printable-invoice):not(.printable-invoice *):not(.invoice-print):not(.invoice-print *) {
+    background-color: hsl(var(--card));
+  }
+  :where(.dark main .bg-slate-50, .dark main .bg-gray-50, .dark main .bg-slate-100, .dark main .bg-gray-100):not(.printable-invoice):not(.printable-invoice *):not(.invoice-print):not(.invoice-print *) {
+    background-color: hsl(var(--muted) / 0.55);
+  }
+  :where(.dark main .text-slate-900, .dark main .text-gray-900, .dark main .text-slate-800, .dark main .text-gray-800, .dark main .text-navy):not(.printable-invoice):not(.printable-invoice *):not(.invoice-print):not(.invoice-print *) {
+    color: hsl(var(--foreground));
+  }
+  :where(.dark main .text-slate-600, .dark main .text-slate-500, .dark main .text-gray-600, .dark main .text-gray-500):not(.printable-invoice):not(.printable-invoice *):not(.invoice-print):not(.invoice-print *) {
+    color: hsl(var(--muted-foreground));
+  }
+  :where(.dark main .border-slate-200, .dark main .border-gray-200, .dark main .border-slate-100, .dark main .border-gray-100):not(.printable-invoice):not(.printable-invoice *):not(.invoice-print):not(.invoice-print *) {
+    border-color: hsl(var(--border));
+  }
+  :where(.dark main input, .dark main select, .dark main textarea):not(.printable-invoice *) {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
 }
 
 /* Safe area padding for mobile app bottom bar */

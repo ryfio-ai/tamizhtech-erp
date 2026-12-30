@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Briefcase, Calendar, CheckCircle2, Edit3, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -37,7 +38,8 @@ const PROJECT_STATUSES = [
   { value: "CANCELLED", label: "Cancelled" },
 ];
 
-export default function ProjectsPage() {
+function ProjectsPageInner() {
+  const searchParams = useSearchParams();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   
@@ -79,6 +81,12 @@ export default function ProjectsPage() {
   useEffect(() => {
     fetchProjects();
   }, []);
+
+  useEffect(() => {
+    if (searchParams.get("new") === "true") {
+      setIsDrawerOpen(true);
+    }
+  }, [searchParams]);
 
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -411,5 +419,13 @@ export default function ProjectsPage() {
         onConfirm={handleDeleteConfirm}
       />
     </div>
+  );
+}
+
+export default function ProjectsPage() {
+  return (
+    <Suspense fallback={<LoadingSkeleton type="page" />}>
+      <ProjectsPageInner />
+    </Suspense>
   );
 }

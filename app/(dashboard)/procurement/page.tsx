@@ -178,6 +178,13 @@ function ProcurementPageInner() {
   }, []);
 
   useEffect(() => {
+    const newParam = searchParams.get("new");
+    if (newParam === "po" || newParam === "true") {
+      setCreatePoOpen(true);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
     if (activeTab === "pos") fetchOrders();
     if (activeTab === "requests") fetchRequests();
     if (activeTab === "grns") fetchGrns();

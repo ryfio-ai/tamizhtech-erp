@@ -1,6 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { useFollowUps } from "@/hooks/useFollowUps";
 import { useClients } from "@/hooks/useClients";
 import { FollowUpTable } from "@/components/followups/FollowUpTable";
@@ -8,14 +12,65 @@ import { FollowUpForm } from "@/components/followups/FollowUpForm";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { FilterDropdown } from "@/components/shared/FilterDropdown";
 import { ExportButton } from "@/components/shared/ExportButton";
+import { KanbanBoard, KanbanColumn } from "@/components/shared/KanbanBoard";
+import { FormModal, FormField } from "@/components/shared/FormModal";
+import { useFormDraft } from "@/lib/hooks/useFormDraft";
 import { Button } from "@/components/ui/button";
-import { Plus, CalendarDays, CheckCircle2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import {
+  Plus,
+  CalendarDays,
+  CheckCircle2,
+  Kanban,
+  UserPlus,
+  List,
+  Clock,
+  ArrowRight,
+  Phone,
+  Mail,
+} from "lucide-react";
 import { FollowUp } from "@/types";
 import { toast } from "sonner";
 
-export default function FollowUpsPage() {
+const LEAD_BOARD_COLUMNS: KanbanColumn[] = [
+  { id: "NEW", title: "New", badgeColor: "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/25" },
+  { id: "CONTACTED", title: "Contacted", badgeColor: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 border-indigo-500/25" },
+  { id: "QUALIFIED", title: "Qualified", badgeColor: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25" },
+  { id: "PROPOSAL", title: "Proposal", badgeColor: "bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/25" },
+  { id: "WON", title: "Won", badgeColor: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25" },
+  { id: "LOST", title: "Lost", badgeColor: "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/25" },
+];
+
+const leadFormSchema = z.object({
+  name: z.string().min(2, "Lead name is required (min 2 chars)"),
+  email: z.string().email("Invalid email format").optional().or(z.literal("")),
+  phone: z.string().min(6, "Phone / WhatsApp is required (min 6 digits)").optional().or(z.literal("")),
+  source: z.string().min(1),
+  status: z.enum(["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL", "WON", "LOST"]),
+  notes: z.string().optional(),
+});
+
+type LeadFormValues = z.infer<typeof leadFormSchema>;
+
+const LEAD_DEFAULT_VALUES: LeadFormValues = {
+  name: "",
+  email: "",
+  phone: "",
+  source: "WEBSITE",
+  status: "NEW",
+  notes: "",
+};
+
+function FollowUpsPageInner() {
+  const searchParams = useSearchParams();
   const { followUps, loading, fetchFollowUps, createFollowUp, updateFollowUp, deleteFollowUp, markAsDone } = useFollowUps();
   const { clients, fetchClients } = useClients();
+
+  const [leads, setLeads] = useState<any[]>([]);
+  const [leadsLoading, setLeadsLoading] = useState(true);
+  const [isLeadModalOpen, setIsLeadModalOpen] = useState(false);
+  const [leadSubmitError, setLeadSubmitError] = useState<string | null>(null);
+  const [convertingLeadId, setConvertingLeadId] = useState<string | null>(null);
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<FollowUp | null>(null);
@@ -24,17 +79,126 @@ export default function FollowUpsPage() {
   const [deleteData, setDeleteData] = useState<{ open: boolean; task: FollowUp | null; loading: boolean }>({
     open: false,
     task: null,
-    loading: false
+    loading: false,
   });
 
-  // Filters
   const [statusFilter, setStatusFilter] = useState("");
-  const [viewMode, setViewMode] = useState<"table" | "timeline">("table");
+  const [viewMode, setViewMode] = useState<"pipeline" | "table" | "timeline">("pipeline");
+
+  const {
+    register,
+    handleSubmit,
+    watch,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<LeadFormValues>({
+    resolver: zodResolver(leadFormSchema),
+    defaultValues: LEAD_DEFAULT_VALUES,
+  });
+
+  const { hasRestoredDraft, clearDraft, discardAndReset } = useFormDraft({
+    storageKey: "crm_new_lead",
+    watch,
+    reset,
+    defaultValues: LEAD_DEFAULT_VALUES,
+    isOpen: isLeadModalOpen,
+  });
+
+  const fetchLeads = useCallback(async () => {
+    setLeadsLoading(true);
+    try {
+      const res = await fetch("/api/leads");
+      const json = await res.json();
+      if (json.success) {
+        setLeads(json.data || []);
+      }
+    } catch {
+      toast.error("Failed to load CRM leads");
+    } finally {
+      setLeadsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     fetchFollowUps();
     fetchClients();
-  }, [fetchFollowUps, fetchClients]);
+    fetchLeads();
+  }, [fetchFollowUps, fetchClients, fetchLeads]);
+
+  useEffect(() => {
+    if (searchParams.get("new") === "true") {
+      setIsLeadModalOpen(true);
+    }
+    if (searchParams.get("stage")) {
+      setViewMode("pipeline");
+    }
+  }, [searchParams]);
+
+  const handleCreateLead = handleSubmit(async (values) => {
+    setLeadSubmitError(null);
+    try {
+      const res = await fetch("/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(values),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setLeadSubmitError(json.error || "Failed to create lead");
+        return;
+      }
+      clearDraft();
+      reset(LEAD_DEFAULT_VALUES);
+      setIsLeadModalOpen(false);
+      toast.success(`Lead ${json.data?.leadCode || ""} created`);
+      fetchLeads();
+    } catch {
+      setLeadSubmitError("Network error saving lead");
+    }
+  });
+
+  const handleLeadStageChange = async (lead: any, nextStatus: string) => {
+    try {
+      const res = await fetch(`/api/leads/${lead.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error(json.error || "Failed to move lead stage");
+        return;
+      }
+      toast.success(`${lead.name} moved to ${nextStatus}`);
+      fetchLeads();
+    } catch {
+      toast.error("Network error moving lead");
+    }
+  };
+
+  const handleConvertLeadToClient = async (lead: any) => {
+    if (convertingLeadId) return;
+    setConvertingLeadId(lead.id);
+    try {
+      const res = await fetch("/api/leads/convert", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ leadId: lead.id }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error(json.error || "Could not convert lead (ensure valid mobile number)");
+        return;
+      }
+      toast.success(`Converted ${lead.name} to Customer (${json.data?.clientCode || "Linked"})`);
+      fetchLeads();
+      fetchClients();
+    } catch {
+      toast.error("Network error converting lead");
+    } finally {
+      setConvertingLeadId(null);
+    }
+  };
 
   const handleFormSubmit = async (data: any) => {
     setSaving(true);
@@ -46,7 +210,7 @@ export default function FollowUpsPage() {
       }
       setIsFormOpen(false);
       setEditingTask(null);
-    } catch (e) {
+    } catch {
       // Kept open on error
     } finally {
       setSaving(false);
@@ -55,12 +219,12 @@ export default function FollowUpsPage() {
 
   const handleConfirmDelete = async () => {
     if (!deleteData.task) return;
-    setDeleteData(prev => ({ ...prev, loading: true }));
+    setDeleteData((prev) => ({ ...prev, loading: true }));
     try {
       await deleteFollowUp(deleteData.task.id);
       setDeleteData({ open: false, task: null, loading: false });
-    } catch (e) {
-      setDeleteData(prev => ({ ...prev, loading: false }));
+    } catch {
+      setDeleteData((prev) => ({ ...prev, loading: false }));
     }
   };
 
@@ -71,16 +235,14 @@ export default function FollowUpsPage() {
     } catch (e) {
       console.error(e);
     }
-  }
+  };
 
-  // Apply filters
-  const filteredTasks = followUps.filter(f => {
+  const filteredTasks = followUps.filter((f) => {
     if (statusFilter && f.status !== statusFilter) return false;
     return true;
   });
 
-  // Overdue count for metrics
-  const overdueCount = followUps.filter(f => f.status === 'Overdue').length;
+  const overdueCount = followUps.filter((f) => f.status === "Overdue").length;
 
   const exportColumns = [
     { header: "Client Name", key: "clientName" },
@@ -88,81 +250,169 @@ export default function FollowUpsPage() {
     { header: "Time", key: "time" },
     { header: "Mode", key: "mode" },
     { header: "Summary", key: "summary" },
-    { header: "Status", key: "status" }
+    { header: "Status", key: "status" },
   ];
 
   return (
-    <div className="space-y-6 w-full max-w-7xl mx-auto">
-      
+    <div className="space-y-6 w-full max-w-7xl mx-auto pb-8">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-purple-50 text-purple-600 rounded-xl">
+          <div className="p-2.5 bg-purple-500/10 text-purple-600 dark:text-purple-400 rounded-xl border border-purple-500/20">
             <CalendarDays className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-navy tracking-tight">CRM & Follow-ups</h1>
-            <p className="text-sm text-gray-500">Track client interactions and upcoming tasks.</p>
+            <h1 className="text-2xl font-bold text-foreground tracking-tight">
+              CRM Leads & Follow-ups
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Interactive lead pipeline board, customer conversions, and scheduled tasks.
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
           {overdueCount > 0 && (
-            <span className="hidden sm:inline-flex px-3 py-1 bg-red-100 text-red-700 rounded-full text-xs font-bold border border-red-200 shadow-sm">
-              {overdueCount} Overdue Tasks
+            <span className="hidden sm:inline-flex px-3 py-1.5 bg-red-500/10 text-red-600 dark:text-red-400 rounded-full text-xs font-bold border border-red-500/25">
+              {overdueCount} Overdue
             </span>
           )}
-          <ExportButton data={filteredTasks} filename="TamizhTech_FollowUps" columns={exportColumns} />
-          <Button 
-            onClick={() => setIsFormOpen(true)}
-            className="bg-brand hover:bg-brand-dark shadow-sm gap-2"
+          <Button
+            variant="outline"
+            onClick={() => setIsLeadModalOpen(true)}
+            className="min-h-[44px] gap-1.5 text-xs font-semibold flex-1 sm:flex-none"
           >
-            <Plus className="w-4 h-4" /> Add Task
+            <UserPlus className="w-4 h-4 text-brand" />
+            Add Lead
+          </Button>
+          <Button
+            onClick={() => setIsFormOpen(true)}
+            className="min-h-[44px] gap-1.5 text-xs font-semibold flex-1 sm:flex-none"
+          >
+            <Plus className="w-4 h-4" />
+            Add Follow-up
           </Button>
         </div>
       </div>
 
-      {/* Filters and Controls */}
-      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex flex-wrap gap-4 items-center justify-between">
-         <div className="flex flex-wrap gap-4 items-center">
-           <FilterDropdown 
-             placeholder="All Statuses"
-             value={statusFilter}
-             onChange={setStatusFilter}
-             options={[
-               { label: 'Pending', value: 'Pending' },
-               { label: 'Overdue', value: 'Overdue' },
-               { label: 'Done', value: 'Done' }
-               ]}
-           />
-           {(statusFilter) && (
-             <Button variant="ghost" onClick={() => setStatusFilter("")} className="text-gray-500 text-sm">
-               Clear Filters
-             </Button>
-           )}
-         </div>
+      {/* View Switcher & Filters */}
+      <div className="bg-card p-3.5 rounded-xl border border-border shadow-xs flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+        <div className="flex items-center gap-1 bg-muted p-1 rounded-xl border border-border overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => setViewMode("pipeline")}
+            className={`min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap ${
+              viewMode === "pipeline"
+                ? "bg-card text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Kanban className="w-3.5 h-3.5 text-brand" />
+            Leads Board ({leads.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("table")}
+            className={`min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap ${
+              viewMode === "table"
+                ? "bg-card text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <List className="w-3.5 h-3.5" />
+            Tasks ({filteredTasks.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("timeline")}
+            className={`min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 whitespace-nowrap ${
+              viewMode === "timeline"
+                ? "bg-card text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            Timeline
+          </button>
+        </div>
 
-         {/* View toggles (can expand to proper calendar later if needed) */}
-         <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-lg">
-            <button 
-              onClick={() => setViewMode("table")} 
-              className={`px-3 py-1 text-sm font-medium rounded-md transition-colors ${viewMode === "table" ? "bg-white text-navy shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
-            >
-              List View
-            </button>
-            <button 
-              onClick={() => setViewMode("timeline")} 
-              className={`px-3 py-1 text-sm font-medium rounded-md transition-colors ${viewMode === "timeline" ? "bg-white text-navy shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
-            >
-              Timeline View
-            </button>
-         </div>
+        {viewMode !== "pipeline" && (
+          <div className="flex flex-wrap gap-2 items-center justify-end">
+            <FilterDropdown
+              placeholder="All Statuses"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={[
+                { label: "Pending", value: "Pending" },
+                { label: "Overdue", value: "Overdue" },
+                { label: "Done", value: "Done" },
+              ]}
+            />
+            <ExportButton
+              data={filteredTasks}
+              filename="TamizhTech_FollowUps"
+              columns={exportColumns}
+            />
+          </div>
+        )}
       </div>
 
-      {/* Content Rendering based on ViewMode */}
-      {viewMode === "table" ? (
-        <FollowUpTable 
-          data={filteredTasks} 
+      {/* Content */}
+      {viewMode === "pipeline" ? (
+        leadsLoading ? (
+          <div className="py-12 text-center text-sm text-muted-foreground bg-card rounded-xl border border-border">
+            Loading leads pipeline...
+          </div>
+        ) : (
+          <KanbanBoard
+            columns={LEAD_BOARD_COLUMNS}
+            items={leads}
+            getStatus={(lead) =>
+              LEAD_BOARD_COLUMNS.some((c) => c.id === lead.status) ? lead.status : "NEW"
+            }
+            onStatusChange={handleLeadStageChange}
+            emptyText="No leads in this stage"
+            renderCardBody={(lead) => (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] font-bold text-brand">
+                    {lead.leadCode}
+                  </span>
+                  <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                    {lead.source || "ONLINE"}
+                  </span>
+                </div>
+                <p className="text-sm font-bold text-foreground truncate">{lead.name}</p>
+                {lead.phone && (
+                  <p className="text-xs text-muted-foreground flex items-center gap-1 truncate">
+                    <Phone className="w-3 h-3 shrink-0" /> {lead.phone}
+                  </p>
+                )}
+                {lead.email && (
+                  <p className="text-xs text-muted-foreground flex items-center gap-1 truncate">
+                    <Mail className="w-3 h-3 shrink-0" /> {lead.email}
+                  </p>
+                )}
+                {lead.status !== "CONVERTED" && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={convertingLeadId === lead.id}
+                    onClick={() => handleConvertLeadToClient(lead)}
+                    className="w-full min-h-[36px] text-xs font-semibold text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                  >
+                    {convertingLeadId === lead.id ? "Converting..." : "Convert to Customer"}
+                    <ArrowRight className="w-3 h-3 ml-1" />
+                  </Button>
+                )}
+              </div>
+            )}
+          />
+        )
+      ) : viewMode === "table" ? (
+        <FollowUpTable
+          data={filteredTasks}
           loading={loading}
           onEdit={(task) => {
             setEditingTask(task);
@@ -172,56 +422,69 @@ export default function FollowUpsPage() {
           onMarkDone={handleMarkDone}
         />
       ) : (
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100 min-h-[400px]">
+        <div className="bg-card p-4 sm:p-6 rounded-xl border border-border shadow-xs min-h-[360px]">
           {loading ? (
-             <div className="animate-pulse flex flex-col items-center justify-center h-full text-gray-400 py-20">Loading Timeline...</div>
+            <div className="flex items-center justify-center text-muted-foreground py-20 text-sm">
+              Loading Timeline...
+            </div>
           ) : filteredTasks.length === 0 ? (
-             <div className="flex flex-col items-center justify-center p-8 text-center text-gray-500 h-full py-20">
-               <CalendarDays className="w-12 h-12 text-gray-200 mb-4" />
-               <p className="text-sm">No follow-ups match criteria.</p>
-             </div>
+            <div className="flex flex-col items-center justify-center p-8 text-center text-muted-foreground py-20">
+              <CalendarDays className="w-12 h-12 opacity-30 mb-3" />
+              <p className="text-sm">No follow-ups match criteria.</p>
+            </div>
           ) : (
-            <div className="space-y-6 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-gray-200 before:to-transparent">
-              {filteredTasks.map((fu, idx) => (
-                <div key={fu.id} className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active">
-                  <div className={`flex items-center justify-center w-10 h-10 rounded-full border border-white text-white shadow shrink-0 md:order-1 md:group-odd:-translate-x-1/2 md:group-even:translate-x-1/2 z-10 mx-auto ${
-                     fu.status === 'Done' ? 'bg-green-500' :
-                     fu.status === 'Overdue' ? 'bg-red-500' : 'bg-blue-500'
-                  }`}>
-                    {fu.status === 'Done' ? <CheckCircle2 className="w-5 h-5" /> : <CalendarDays className="w-4 h-4" />}
+            <div className="space-y-4">
+              {filteredTasks.map((fu) => (
+                <div
+                  key={fu.id}
+                  className="bg-background p-4 rounded-xl border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-foreground">{fu.clientName}</span>
+                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-muted text-muted-foreground">
+                        {fu.mode}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
+                          fu.status === "Done"
+                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                            : fu.status === "Overdue"
+                            ? "bg-red-500/10 text-red-700 dark:text-red-400"
+                            : "bg-blue-500/10 text-blue-700 dark:text-blue-400"
+                        }`}
+                      >
+                        {fu.status}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{fu.summary}</p>
                   </div>
-                  <div className={`w-[calc(100%-4rem)] md:w-[calc(50%-2.5rem)] bg-white p-5 rounded-lg border shadow-sm ${fu.status === 'Overdue' ? 'border-red-200 bg-red-50/10' : 'border-gray-100'}`}>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="font-bold text-navy">{fu.clientName}</span>
-                      <time className={`text-xs font-bold ${fu.status === 'Overdue' ? 'text-red-600' : 'text-gray-400'}`}>{fu.date} | {fu.time}</time>
-                    </div>
-                    <div className="flex gap-2 items-center mb-3">
-                      <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider bg-gray-100 px-2 py-0.5 rounded">{fu.mode}</span>
-                      <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded ${
-                        fu.status === 'Done' ? 'bg-green-100 text-green-700' :
-                        fu.status === 'Overdue' ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'
-                      }`}>{fu.status}</span>
-                    </div>
-                    <p className="text-sm text-gray-700">{fu.summary}</p>
-                    
-                    <div className="mt-4 pt-3 border-t border-gray-100 flex justify-between items-center">
-                       {fu.status !== 'Done' ? (
-                          <Button 
-                            variant="ghost" 
-                            size="sm" 
-                            className="h-8 gap-1 text-green-600 hover:text-green-700 hover:bg-green-50 -ml-2"
-                            onClick={() => handleMarkDone(fu)}
-                          >
-                            <CheckCircle2 className="w-4 h-4" /> Mark Done
-                          </Button>
-                       ) : (
-                          <span className="text-sm text-gray-400 italic">Task completed</span>
-                       )}
-                       
-                       <Button variant="link" size="sm" className="text-brand h-8" onClick={() => { setEditingTask(fu); setIsFormOpen(true); }}>
-                         Edit
-                       </Button>
-                    </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs text-muted-foreground">
+                      {fu.date} {fu.time ? `• ${fu.time}` : ""}
+                    </span>
+                    {fu.status !== "Done" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="min-h-[40px] gap-1 text-emerald-600 dark:text-emerald-400"
+                        onClick={() => handleMarkDone(fu)}
+                      >
+                        <CheckCircle2 className="w-4 h-4" /> Done
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="min-h-[40px] text-brand"
+                      onClick={() => {
+                        setEditingTask(fu);
+                        setIsFormOpen(true);
+                      }}
+                    >
+                      Edit
+                    </Button>
                   </div>
                 </div>
               ))}
@@ -230,9 +493,92 @@ export default function FollowUpsPage() {
         </div>
       )}
 
-      {/* Forms & Dialogs */}
+      {/* New Lead Modal (react-hook-form + zod + local draft persistence + double submit guard) */}
+      <FormModal
+        open={isLeadModalOpen}
+        onOpenChange={setIsLeadModalOpen}
+        title="Add CRM Lead"
+        description="Capture a prospective hardware/robotics lead. Draft is kept locally if closed accidentally."
+        onSubmit={handleCreateLead}
+        submitLabel="Create Lead"
+        submitting={isSubmitting}
+        error={leadSubmitError}
+        hasRestoredDraft={hasRestoredDraft}
+        onDiscardDraft={discardAndReset}
+      >
+        <FormField label="Full Name / Company" htmlFor="lead-name" required error={errors.name?.message}>
+          <Input
+            id="lead-name"
+            placeholder="e.g. Dr. K. Raman / PSG Robotics Lab"
+            className="min-h-[44px]"
+            {...register("name")}
+          />
+        </FormField>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <FormField label="Mobile / WhatsApp" htmlFor="lead-phone" error={errors.phone?.message}>
+            <Input
+              id="lead-phone"
+              placeholder="+91 9876543210"
+              className="min-h-[44px]"
+              {...register("phone")}
+            />
+          </FormField>
+
+          <FormField label="Email" htmlFor="lead-email" error={errors.email?.message}>
+            <Input
+              id="lead-email"
+              type="email"
+              placeholder="name@company.com"
+              className="min-h-[44px]"
+              {...register("email")}
+            />
+          </FormField>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <FormField label="Lead Source" htmlFor="lead-source">
+            <select
+              id="lead-source"
+              {...register("source")}
+              className="w-full min-h-[44px] px-3 text-sm bg-background text-foreground border border-border rounded-md"
+            >
+              <option value="WEBSITE">Website</option>
+              <option value="WHATSAPP">WhatsApp</option>
+              <option value="PHONE">Phone Inquiry</option>
+              <option value="REFERRAL">Referral</option>
+              <option value="EXHIBITION">Exhibition / Event</option>
+            </select>
+          </FormField>
+
+          <FormField label="Initial Stage" htmlFor="lead-status">
+            <select
+              id="lead-status"
+              {...register("status")}
+              className="w-full min-h-[44px] px-3 text-sm bg-background text-foreground border border-border rounded-md"
+            >
+              <option value="NEW">New</option>
+              <option value="CONTACTED">Contacted</option>
+              <option value="QUALIFIED">Qualified</option>
+              <option value="PROPOSAL">Proposal</option>
+            </select>
+          </FormField>
+        </div>
+
+        <FormField label="Requirement Notes" htmlFor="lead-notes">
+          <textarea
+            id="lead-notes"
+            rows={3}
+            placeholder="Custom robotics chassis, PCB assembly, 3D printing..."
+            {...register("notes")}
+            className="w-full p-3 text-sm bg-background text-foreground border border-border rounded-md"
+          />
+        </FormField>
+      </FormModal>
+
+      {/* Follow-up Task Drawer */}
       {isFormOpen && (
-        <FollowUpForm 
+        <FollowUpForm
           initialData={
             editingTask
               ? {
@@ -245,7 +591,7 @@ export default function FollowUpsPage() {
                   nextAction: editingTask.nextAction || undefined,
                 }
               : undefined
-          } 
+          }
           clients={clients}
           onSubmit={handleFormSubmit}
           onCancel={() => {
@@ -256,15 +602,22 @@ export default function FollowUpsPage() {
         />
       )}
 
-      <ConfirmDialog 
+      <ConfirmDialog
         open={deleteData.open}
-        onOpenChange={(op) => setDeleteData(prev => ({ ...prev, open: op }))}
+        onOpenChange={(op) => setDeleteData((prev) => ({ ...prev, open: op }))}
         title="Delete Task?"
         description={`Are you sure you want to delete this scheduled task for ${deleteData.task?.clientName}?`}
         onConfirm={handleConfirmDelete}
         loading={deleteData.loading}
       />
-
     </div>
+  );
+}
+
+export default function FollowUpsPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-center text-sm text-muted-foreground">Loading CRM & follow-ups...</div>}>
+      <FollowUpsPageInner />
+    </Suspense>
   );
 }

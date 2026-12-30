@@ -30,8 +30,9 @@ flowchart TB
 
 ## 2. Tech Stack & Directory Layout
 
-- **Framework:** Next.js `14.2.35` (App Router, React 18, TypeScript, Tailwind CSS + Radix UI primitives, `@tanstack/react-query`, Recharts)
+- **Framework:** Next.js `14.2.35` (App Router, React 18, TypeScript, Tailwind CSS with CSS-variable Light/Dark theme tokens + Radix UI primitives, `@tanstack/react-query`, `@tanstack/react-table`, `react-hook-form` + `zod`, `cmdk`, `@dnd-kit`, `papaparse`, `bwip-js`, `@zxing/browser`, Recharts)
 - **Database:** MongoDB Atlas via `@prisma/client` (`prisma/schema.prisma`) and `mongodb` (`lib/mongodb.ts`)
+- **PWA & Offline Policy:** Installable Web App (`app/manifest.ts` + `public/sw.js`) that caches only immutable build static assets & icons and strictly never caches `/api/*`, HTML routes, RSC payloads, or private files.
 - **PDF Rendering:** `@react-pdf/renderer` for business documents (`BusinessDocumentPDFTemplate`, `DeliveryChallanPDFTemplate`, `CertificatePDFTemplate`) and `pngjs` + `fontkit` 300-DPI image-flattened AES-256 PDF engine (`lib/people/rasterPdfEngine.ts`) for People Letters & Certificates
 - **Key Source Directories:**
   - `app/(dashboard)/` — Authenticated UI routes (`/`, `/submissions`, `/clients`, `/quotations`, `/orders`, `/invoices`, `/payments`, `/finance`, `/products`, `/procurement`, `/challans`, `/projects`, `/hr`, `/reports`, `/settings`, `/audit`)
@@ -48,7 +49,7 @@ flowchart TB
 | **CRM & Website Intake** | `/submissions`, `/clients`, `/followups`, `/applications` | `/api/submissions/*`, `/api/public/v1/*`, `/api/clients/*`, `/api/leads/*`, `/api/followups/*` |
 | **Sales & Quotations** | `/quotations`, `/orders` | `lib/salesOrderService.ts`, `/api/quotations/*`, `/api/sales-orders/*` |
 | **Invoicing, Payments & Tax** | `/invoices`, `/payments`, `/finance`, `/reports` | `lib/issuerSnapshotService.ts`, `lib/businessDocumentData.ts`, `lib/gstr1Service.ts`, `/api/invoices/*`, `/api/payments/*`, `/api/reports/gstr1*` |
-| **Inventory & Manufacturing** | `/products` | `lib/stockService.ts`, `lib/bomService.ts`, `lib/productionService.ts`, `lib/costService.ts`, `/api/products/*`, `/api/bom/*`, `/api/production/*` |
+| **Inventory & Manufacturing** | `/products` | `lib/stockService.ts`, `lib/inventoryMetaService.ts`, `lib/bomService.ts`, `lib/productionService.ts`, `lib/costService.ts`, `components/products/*`, `/api/products/*`, `/api/bom/*`, `/api/production/*` |
 | **Procurement & Suppliers** | `/procurement`, `/suppliers` | `lib/procurementService.ts`, `/api/suppliers/*`, `/api/purchase-orders/*`, `/api/goods-receipts`, `/api/supplier-bills`, `/api/supplier-payments` |
 | **Logistics & Delivery** | `/challans`, `/projects` | `/api/challans/*`, `/api/projects/*` |
 | **Students, Employees & HR** | `/people*`, `/hr`, `/certificates` | `lib/people/*`, `/api/employees/*`, `/api/v2/people/*` |
@@ -62,7 +63,7 @@ flowchart TB
    - `prisma/schema.prisma` manages core relational-style Mongo models: `User`, `Client`, `Lead`, `Quotation`, `SalesOrder`, `Invoice`, `Payment`, `Expense`, `ChartOfAccount`, `JournalEntry`, `Product`, `StockLedgerEntry`, `ProductionRecord` (`ProductionItem`), `Vendor`, `PurchaseOrder` (`PurchaseOrderItem`), `Project`, `Task`, `Employee` (`Attendance`, `LeaveRequest`, `Payroll`), `SystemSetting`, `BusinessSequence`, `AuditLog`, `InboundSubmission`, `SubmissionEvent`, `SubmissionAuditLog`, `PendingAttachment`.
    - Native MongoDB collections extend without schema migrations for newer domain engines:
      - Finance snapshots: `fin2_document_issuer` (identity + payment snapshots frozen at issue/settlement)
-     - Logistics / Procurement / Manufacturing: `DeliveryChallan`, `SalesOrderMeta`, `GoodsReceipt`, `PurchaseReturn`, `SupplierBill`, `SupplierPayment`, `ProcurementRequest`, `SupplierMeta`, `PurchaseOrderMeta`, `BOM`
+     - Logistics / Procurement / Manufacturing / Inventory: `DeliveryChallan`, `SalesOrderMeta`, `GoodsReceipt`, `PurchaseReturn`, `SupplierBill`, `SupplierPayment`, `ProcurementRequest`, `SupplierMeta`, `PurchaseOrderMeta`, `BOM`, `InventoryProductMeta` (preferred suppliers & reorder defaults), `InventoryImportLog` (idempotent CSV batch hashes)
      - People & Learning (`lib/people/config.ts`): `people_profiles`, `people_internship_programs`, `people_internship_applications`, `people_intern_attendance`, `people_intern_leaves`, `people_stipend_runs`, `people_trc_memberships`, `people_issued_letters`, `people_letter_settings`, `people_consent_records`, `people_ingest_log`, `people_public_rate_limits`
      - OAuth 2.1: `McpOAuthClient`, `McpOAuthCode`
 2. **Integer Money & Fixed-Point Quantities (`lib/money.ts`):**

@@ -72,8 +72,15 @@ flowchart LR
   Build -->|"POST /api/production/:id/cancel"| Cancel["Reversal Entries (PRODUCTION_REVERSAL)"]
 ```
 
-- **Catalog & Valuation (`lib/stockService.ts`, `lib/costService.ts`):** Differentiates stockable items (`RAW_MATERIAL`, `COMPONENT`, `FINISHED_PRODUCT`, `CONSUMABLE`, `PHYSICAL_PRODUCT`) from non-stock `SERVICE` items (`SERVICE` items never block sales or pollute physical low-stock valuation).
+- **Catalog & Valuation (`lib/stockService.ts`, `lib/inventoryMetaService.ts`, `lib/costService.ts`):** Differentiates physical inventory (`RAW_MATERIAL`, `COMPONENT`, `FINISHED_PRODUCT`, `CONSUMABLE`, `PHYSICAL_PRODUCT`) from non-stock `SERVICE` items. Exposes On Hand, Reserved (`SalesOrderMeta.reservedQuantityMap`), Available (`max(0, onHand - reserved)`), rolling Weighted Average Cost, low-stock flags, reorder thresholds & preferred suppliers (`InventoryProductMeta`), 1-click **Draft PO** generation (`/api/products/[id]/draft-po`, never auto-sent), Code-128 `bwip-js` printable barcode labels, `@zxing/browser` camera SKU scanning, and idempotent CSV import (`POST /api/products/import`, backed by `InventoryImportLog`).
 - **BOM & Assembly (`lib/bomService.ts`, `lib/productionService.ts`):** Computes per-unit component demand vs available stock (`GET/POST /api/bom/[id]/requirements`), executes atomic batch assembly (`PRODUCTION_CONSUMPTION` on inputs, `PRODUCTION` on finished good with rolled-up unit cost), and supports clean batch reversal (`PRODUCTION_REVERSAL` + `PRODUCTION_CONSUMPTION_REVERSAL`).
+
+---
+
+## 3B. Executive Dashboard, Mobile-First Shell & Kanban Boards
+- **Dashboard (`app/api/dashboard/stats/route.ts`, `lib/time.ts`, `app/(dashboard)/page.tsx`):** Computes KPIs and 5 interactive Recharts visualizations directly in MongoDB using Indian Standard Time (`Asia/Kolkata`) bounds including Financial Year (`fy`, Apr 1 – Mar 31) and previous-period delta comparisons. Excludes `DRAFT` and `CANCELLED` invoices across revenue, outstanding, and service-line aggregations; clicking any KPI card or chart navigates to the corresponding filtered list view.
+- **Navigation, Theme & PWA (`components/layout/*`, `components/providers/theme-provider.tsx`, `app/manifest.ts`, `public/sw.js`):** Responsive from `360px` to desktop with fixed bottom mobile bar + desktop sidebar, Light/Dark class toggle, `cmdk` Global Search (`Ctrl+K`), Quick Create menu (Lead, Quotation, Invoice, Purchase Order, Stock Entry), `react-hook-form` + `zod` draft-persisting full-screen mobile modals, and an installable PWA Service Worker that strictly excludes `/api/*`, HTML navigation, and private uploads from offline caching.
+- **Lead & Order Boards (`components/shared/KanbanBoard.tsx`):** `@dnd-kit` drag-and-drop stage boards on `/followups` (Leads Pipeline) and `/orders` (Sales Orders), paired with a `44px` tap-friendly `Move Stage` dropdown menu for mobile users.
 
 ---
 

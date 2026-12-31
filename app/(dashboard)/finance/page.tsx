@@ -49,6 +49,9 @@ const EXPENSE_CATEGORIES = [
   "EXTERNAL_WORK",
   "TECHNICIAN_LABOUR",
   "VENDOR_SERVICE",
+  "RAW_MATERIAL",
+  "EQUIPMENT",
+  "MACHINERY",
   "OFFICE_SUPPLIES",
   "MARKETING",
   "OTHER"
@@ -64,6 +67,17 @@ function FinanceContent() {
   // Modals
   const [showAddModal, setShowAddModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState<any | null>(null);
+  const [editingExpense, setEditingExpense] = useState<any | null>(null);
+
+  // Edit form
+  const [editCategory, setEditCategory] = useState("OTHER");
+  const [editAmount, setEditAmount] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editPaidTo, setEditPaidTo] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editReferenceNo, setEditReferenceNo] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Add form
   const [category, setCategory] = useState("RENT");
@@ -188,6 +202,50 @@ function FinanceContent() {
       alert("Error recording payment");
     } finally {
       setPaying(false);
+    }
+  };
+
+  const openEditModal = (exp: any) => {
+    setEditingExpense(exp);
+    setEditCategory(exp.category || "OTHER");
+    setEditAmount(String(exp.amount ?? ""));
+    setEditDate(exp.date ? new Date(exp.date).toISOString().split("T")[0] : new Date().toISOString().split("T")[0]);
+    setEditPaidTo(exp.paidTo || "");
+    setEditDescription(exp.description || "");
+    setEditReferenceNo(exp.referenceNo || "");
+    setEditNotes(exp.notes || "");
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingExpense) return;
+    setSavingEdit(true);
+    try {
+      const res = await fetch(`/api/finance/expenses/${editingExpense.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: editCategory,
+          amount: parseFloat(editAmount),
+          date: editDate,
+          paidTo: editPaidTo,
+          description: editDescription,
+          referenceNo: editReferenceNo,
+          notes: editNotes,
+        }),
+      });
+      const resData = await res.json();
+      if (resData.success) {
+        setEditingExpense(null);
+        fetchFinanceData();
+      } else {
+        alert(resData.error || "Failed to update expense");
+      }
+    } catch (err) {
+      console.error("Update error:", err);
+      alert("Failed to update expense");
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -444,6 +502,14 @@ function FinanceContent() {
                     )}
                     {!isVoided && (
                       <button
+                        onClick={() => openEditModal(exp)}
+                        className="min-h-[40px] px-3 py-2 text-blue-600 hover:bg-blue-50 border border-blue-100 rounded-lg text-xs font-medium"
+                      >
+                        Edit
+                      </button>
+                    )}
+                    {!isVoided && (
+                      <button
                         onClick={() => handleVoidExpense(exp.id)}
                         className="min-h-[40px] px-3 py-2 text-red-600 hover:bg-red-50 border border-red-100 rounded-lg text-xs font-medium"
                       >
@@ -535,6 +601,15 @@ function FinanceContent() {
                           className="px-2 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 rounded text-[11px] font-medium"
                         >
                           Record Payment
+                        </button>
+                      )}
+                      {!isVoided && (
+                        <button
+                          onClick={() => openEditModal(exp)}
+                          className="px-2 py-1 text-blue-600 hover:bg-blue-50 rounded text-[11px] font-medium"
+                          title="Edit Expense"
+                        >
+                          Edit
                         </button>
                       )}
                       {!isVoided && (
@@ -775,6 +850,107 @@ function FinanceContent() {
                 </Button>
                 <Button type="submit" size="sm" disabled={paying} className="bg-emerald-600 text-white hover:bg-emerald-700">
                   {paying ? "Recording..." : "Record Payment"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Expense Modal */}
+      {editingExpense && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl max-w-md w-full p-5 sm:p-6 shadow-xl border border-gray-100 max-h-[90vh] overflow-y-auto">
+            <div className="flex justify-between items-center pb-3 border-b border-gray-100">
+              <h3 className="text-base font-bold text-navy">Edit Expense</h3>
+              <button onClick={() => setEditingExpense(null)} className="text-gray-400 hover:text-gray-600">✕</button>
+            </div>
+            <form onSubmit={handleSaveEdit} className="space-y-4 mt-4 text-xs">
+              <div className="p-2.5 bg-gray-50 rounded-lg font-mono text-navy font-semibold">
+                {editingExpense.expenseNo}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Category *</label>
+                  <select
+                    value={editCategory}
+                    onChange={(e) => setEditCategory(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white"
+                  >
+                    {EXPENSE_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat.replace(/_/g, " ")}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={editDate}
+                    onChange={(e) => setEditDate(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Amount (INR) *</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    value={editAmount}
+                    onChange={(e) => setEditAmount(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-gray-700 mb-1">Paid To / Vendor</label>
+                  <input
+                    type="text"
+                    value={editPaidTo}
+                    onChange={(e) => setEditPaidTo(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Description</label>
+                <input
+                  type="text"
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Reference / Invoice No</label>
+                <input
+                  type="text"
+                  value={editReferenceNo}
+                  onChange={(e) => setEditReferenceNo(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-gray-700 mb-1">Notes</label>
+                <textarea
+                  rows={2}
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
+                <Button type="button" variant="outline" size="sm" onClick={() => setEditingExpense(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" size="sm" disabled={savingEdit} className="bg-navy text-white hover:bg-navy/90">
+                  {savingEdit ? "Saving..." : "Save Changes"}
                 </Button>
               </div>
             </form>

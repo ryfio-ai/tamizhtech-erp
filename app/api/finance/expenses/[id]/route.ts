@@ -34,11 +34,12 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     if (!auth.success) return auth.response;
 
     const body = await req.json();
-    const { category, amount, description, paidTo, notes, status, referenceNo } = body;
+    const { category, amount, date, description, paidTo, notes, status, referenceNo } = body;
 
     const data: any = {};
     if (category !== undefined) data.category = category;
     if (amount !== undefined) data.amount = roundMoney(parseFloat(amount));
+    if (date !== undefined && date) data.date = new Date(date);
     if (description !== undefined) data.description = description;
     if (paidTo !== undefined) data.paidTo = paidTo;
     if (notes !== undefined) data.notes = notes;

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { roundMoney, toPaise } from "@/lib/money";
+import { roundMoney, toPaise, fromPaise } from "@/lib/money";
 import { requireAuth } from "@/lib/rbac";
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
@@ -38,7 +38,13 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
     const data: any = {};
     if (category !== undefined) data.category = category;
-    if (amount !== undefined) data.amount = roundMoney(parseFloat(amount));
+    if (amount !== undefined) {
+      const cleanAmount = roundMoney(parseFloat(amount));
+      if (isNaN(cleanAmount) || cleanAmount <= 0) {
+        return NextResponse.json({ success: false, error: "Amount must be greater than 0" }, { status: 400 });
+      }
+      data.amount = toPaise(cleanAmount);
+    }
     if (date !== undefined && date) data.date = new Date(date);
     if (description !== undefined) data.description = description;
     if (paidTo !== undefined) data.paidTo = paidTo;
@@ -59,7 +65,18 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       },
     });
 
-    return NextResponse.json({ success: true, expense: updated });
+    return NextResponse.json({
+      success: true,
+      expense: {
+        ...updated,
+        amount: fromPaise(updated.amount),
+        paidAmount: fromPaise(updated.paidAmount),
+        payments: updated.payments.map((p) => ({
+          ...p,
+          amount: fromPaise(p.amount),
+        })),
+      },
+    });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || "Failed to update expense" },

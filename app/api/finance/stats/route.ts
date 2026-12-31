@@ -75,6 +75,7 @@ export async function GET(req: NextRequest) {
     const monthlyTrend = [];
     for (let i = 5; i >= 0; i--) {
       const d = new Date();
+      d.setDate(1);
       d.setMonth(d.getMonth() - i);
       const m = d.getMonth();
       const y = d.getFullYear();
